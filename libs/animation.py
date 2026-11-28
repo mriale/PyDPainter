@@ -143,6 +143,54 @@ def scale_detached_frames(anim, cfg, factor):
     cfg.layers = anim.frame[0].layers
 
 
+def remap_surface_to_palette(img, src_pal, dest_pal, keep_transparent_index=False):
+    """Re-quantize *img* from *src_pal* to *dest_pal* keeping its colors.
+
+    A frame's layer surfaces may be carrying the palette of the last frame
+    that was displayed, so interpret their indices with the frame's own
+    palette.  Blitting an 8-bit image directly would use the surface palette,
+    which is why the indices are copied into a temporary surface first.
+    Index 0 is the transparent color on user layers, so optionally keep those
+    pixels at index 0 in the remapped image.
+    """
+    if img is None or not isinstance(img, pygame.Surface):
+        return img
+
+    transparent_pixels = None
+    if img.get_bytesize() == 1:
+        indices = pygame.surfarray.array2d(img)
+        keyed = pygame.Surface(img.get_size(), 0, 8)
+        keyed.set_palette(src_pal)
+        arr = pygame.surfarray.pixels2d(keyed)
+        arr[:] = indices
+        del arr
+
+        src = pygame.Surface(img.get_size(), 0, 24)
+        src.blit(keyed, (0, 0))
+        if keep_transparent_index:
+            transparent_pixels = indices == 0
+    else:
+        src = img
+
+    out = convert8(src, dest_pal)
+    if transparent_pixels is not None:
+        arr = pygame.surfarray.pixels2d(out)
+        try:
+            arr[transparent_pixels] = 0
+        finally:
+            del arr
+    out.set_palette(dest_pal)
+    return out
+
+
+def _surface_palette(pal):
+    """Palette padded to 256 entries for pygame surfaces."""
+    pal = list(pal)
+    if len(pal) < 256:
+        pal.extend([pal[0]] * (256 - len(pal)))
+    return pal
+
+
 def _build_cycle_frames(cfg, scale=1, num_frames=None, delay=None):
     """Build Frame objects that render the active color ranges.
 
@@ -1014,6 +1062,49 @@ class Animation:
         list_itemsg.frame_work = frame_work
         list_itemsg.need_redraw = True
 
+    def remap_frame_palette(self, frame, new_pal):
+        """Remap every image owned by a frame from its old palette to new_pal.
+
+        Frames are drawn from their layer stacks, so replacing only
+        frame.image (as the old code did) left the visible canvas using the
+        old palette indices.  Remap the layer images as well and keep
+        frame.image pointed at the canvas pixel data the editor uses.
+        """
+        old_pal = frame.pal
+        if frame.layers is not None:
+            for name in frame.layers.names():
+                layer = frame.layers.get(name)
+                if layer is None or not isinstance(layer.image, pygame.Surface):
+                    continue
+                keep_zero = layer.kind == "user"
+                layer.image = remap_surface_to_palette(
+                    layer.image, old_pal, new_pal, keep_zero)
+
+        canvas = frame.layers.get("canvas") if frame.layers is not None else None
+        if canvas is not None and isinstance(canvas.image, pygame.Surface):
+            frame.image = canvas.image
+        elif frame.image is not None:
+            frame.image = remap_surface_to_palette(frame.image, old_pal, new_pal)
+
+    def apply_pal_keyframes(self, frame_work, remap=True):
+        """Commit the palettes edited by the Color Keyframes requestor."""
+        num_key_frames = 0
+        for i, af in enumerate(config.anim.frame):
+            fw = frame_work[i]
+            if fw.is_pal_key:
+                num_key_frames += 1
+            if remap and fw.pal != af.pal:
+                self.remap_frame_palette(af, fw.pal)
+            else:
+                pal = _surface_palette(fw.pal)
+                if af.image is not None:
+                    af.image.set_palette(pal)
+                if af.layers is not None:
+                    af.layers.set_palette(pal)
+            af.pal = fw.pal
+            af.truepal = fw.truepal
+            af.is_pal_key = fw.is_pal_key
+        config.anim.global_palette = num_key_frames == 1
 
     def pal_keyframe_list_req(self, screen):
         req = str2req("Color Keyframes", """
@@ -1107,25 +1198,8 @@ Frame Colors
                     frame_work = list_itemsg.frame_work
 
                     if ge.gadget.label == "OK":
-                        num_key_frames = 0
                         #copy frame_work palettes into frame
-                        for i in range(0,config.anim.num_frames):
-                            fw = frame_work[i]
-                            af = config.anim.frame[i]
-                            if fw.is_pal_key:
-                                num_key_frames += 1
-                            if remap and fw.pal != af.pal:
-                                af.image.set_palette(af.pal)
-                                af.image = convert8(af.image.convert(), fw.pal)
-                            else:
-                                af.image.set_palette(fw.pal)
-                            af.pal = fw.pal
-                            af.truepal = fw.truepal
-                            af.is_pal_key = fw.is_pal_key
-                        if num_key_frames == 1:
-                            config.anim.global_palette = True
-                        else:
-                            config.anim.global_palette = False
+                        self.apply_pal_keyframes(frame_work, remap)
                         running = 0
                     elif ge.gadget.label == "Cancel":
                         running = 0
