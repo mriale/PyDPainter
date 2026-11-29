@@ -31,6 +31,12 @@ from libs.perspective import *
 from libs.animation import *
 from libs.version import *
 from libs.xevent import *
+from libs.tablet import (
+    close_native_context,
+    enable_pointer_events,
+    open_native_context,
+    set_relative_mouse_mode,
+)
 from libs.zoom import *
 
 import numpy as np
@@ -184,6 +190,9 @@ class pydpainter:
         animation_set_config(self)
         xevent_set_config(self)
         pygame.init()
+        # Wintab delivers real pressure as WT_PACKET SysWM messages, which SDL
+        # only forwards when SDL_SYSWMEVENT is enabled.
+        enable_pointer_events()
         pygame.mixer.quit() #hack to stop 100% CPU ultilization
         
         #parse command line
@@ -299,10 +308,15 @@ class pydpainter:
             if force:
                 if grab:
                     pygame.event.set_grab(True)
+                    # pygame enables SDL relative mouse mode when the system cursor
+                    # is hidden. That desynchronizes synthesized pen/mouse positions
+                    # in fullscreen, so keep the grab but use absolute coordinates.
+                    set_relative_mouse_mode(False)
                     if "set_keyboard_grab" in dir(pygame.event):
                         pygame.event.set_keyboard_grab(True)
                 config.scale_bak = config.scale
             pygame.display.set_mode((0,0), FULLSCREEN|HWSURFACE|DOUBLEBUF)
+            open_native_context()
             config.screen = pygame.display.get_surface()
             config.max_width, config.max_height = config.screen.get_size()
             scale = min(config.max_height / config.screen_height,\
@@ -312,6 +326,7 @@ class pydpainter:
             return
         elif force:
             pygame.event.set_grab(False)
+            set_relative_mouse_mode(False)
             if "set_keyboard_grab" in dir(pygame.event):
                 pygame.event.set_keyboard_grab(False)
             config.scale = config.scale_bak
@@ -344,6 +359,7 @@ class pydpainter:
                 while True in pygame.mouse.get_pressed():
                     config.xevent.get()
                 pygame.display.set_mode(new_window_size, display_flags)
+                open_native_context()
                 if pygame.version.vernum[0] == 1:
                     pygame.time.wait(300)
  
@@ -1334,6 +1350,10 @@ class pydpainter:
         self.initialize_surfaces(reinit=reinit, first_init=True)
         pygame.mouse.set_visible(False)
 
+    def get_pressure(self):
+        """Return current pen pressure (0..1); mouse input returns 1.0."""
+        return self.xevent.get_pressure()
+
     def get_mouse_pressed(self, e=None):
         if e != None and "mods" in dir(e):
             mods = e.mods
@@ -1562,6 +1582,8 @@ class pydpainter:
         mouseX, mouseY = pygame.mouse.get_pos()
         if not event is None and (event.type == MOUSEMOTION or event.type == MOUSEBUTTONUP or event.type == MOUSEBUTTONDOWN):
             mouseX, mouseY = event.pos
+        elif getattr(getattr(self, "xevent", None), "pen_pos", None) is not None:
+            mouseX, mouseY = self.xevent.pen_pos
         ox,oy,screenX,screenY = config.window_canvas_rect
 
         #constrain mouse to edge of screen
@@ -1604,6 +1626,10 @@ class pydpainter:
 
         if not event is None and (event.type == MOUSEMOTION or event.type == MOUSEBUTTONUP or event.type == MOUSEBUTTONDOWN):
             mouseX, mouseY = event.pos
+        elif getattr(getattr(self, "xevent", None), "pen_pos", None) is not None:
+            # Pen events carry the real position; use it for cursor draws and
+            # timer-driven tools such as the airbrush.
+            mouseX, mouseY = self.xevent.pen_pos
 
         ox,oy,screenX,screenY = config.window_canvas_rect
 
@@ -2869,3 +2895,5 @@ class pydpainter:
                          [K_RETURN, K_ESCAPE])
                 if answer == 1:
                     config.running = True
+
+        close_native_context()

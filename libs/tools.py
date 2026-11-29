@@ -2,6 +2,7 @@
 # vim: tabstop=8 expandtab shiftwidth=4 softtabstop=4
 
 import contextlib
+import random
 import sys
 
 with contextlib.redirect_stdout(None):
@@ -279,6 +280,7 @@ class DoDot(ToolSingleAction):
         if button in [1,3]:
             config.save_undo()
             config.brush.pen_down = False
+            config.brush.reset_pressure_size()
             self.move(coords)
 
 class DoDraw(ToolSingleAction):
@@ -385,6 +387,7 @@ class DoDraw(ToolSingleAction):
 
             config.save_undo()
             config.brush.pen_down = False
+            config.brush.reset_pressure_size()
             self.move(coords)
 
     def keydown(self, key, mod, unicode):
@@ -583,7 +586,12 @@ class DoAirbrush(ToolSingleAction):
         max_spray = 5
         if pygame.key.get_mods() & pygame.KMOD_CTRL:
             max_spray = 1
-        for i in range(0,max_spray):
+        spray = max_spray * config.get_pressure()
+        count = int(spray)
+        if random.random() < spray - count:
+            count += 1
+        count = max(1, count)
+        for i in range(0,count):
             config.brush.draw(config.pixel_canvas, color, config.airbrush_coords(coords[0],coords[1]), erase=erase)
 
     def hide(self):
@@ -624,6 +632,7 @@ class DoAirbrush(ToolSingleAction):
             pygame.time.set_timer(config.TOOLEVENT, TIMEROFF)
             config.save_undo()
             config.brush.pen_down = False
+            config.brush.reset_pressure_size()
             self.move(coords)
 
     def size_airbrush(self):
