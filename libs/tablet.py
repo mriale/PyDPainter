@@ -2,21 +2,24 @@
 # vim: tabstop=8 expandtab shiftwidth=4 softtabstop=4
 """
 tablet.py
-Read stylus pressure from Wintab, evdev, and SDL2.
+Read stylus pressure from Wintab, evdev, Quartz, and SDL2.
 
 pygame-ce 2.5.2 has a copy/paste bug in src_c/event.c: finger event
 ``pressure`` is populated from ``tfinger.dy`` instead of
 ``tfinger.pressure``. This module reads SDL's real ``tfinger.pressure``
 directly. On Windows, SDL routes pen input through legacy WM_TOUCH, so Wintab
 packets are the primary pressure source there. On Linux, evdev devices that
-advertise ABS_PRESSURE are read directly; SDL still supplies position and
-buttons. Windows Ink pointers remain diagnostic-only.
+advertise ABS_PRESSURE are read directly. On macOS, a Quartz CGEventTap
+listens for tablet pressure. In all native-backend modes, SDL still supplies
+position and buttons. Windows Ink pointers remain diagnostic-only.
 """
 
 import ctypes
 import ctypes.util
 import os
 import sys
+import threading
+from collections import deque
 
 if sys.platform.startswith("linux"):
     import fcntl
@@ -210,6 +213,323 @@ def evdev_status():
         "pressure_min": min([d["min"] for d in _evdev_devices], default=0),
         "pressure_max": max([d["max"] for d in _evdev_devices], default=0),
         "errors": list(_evdev_errors),
+    }
+
+
+# macOS Quartz backend. SDL2 has no pen-pressure API on macOS, so we listen
+# for tablet/mouse events through a CGEventTap and poll samples from the main
+# thread. Position and buttons still come from SDL; this supplies pressure.
+_QUARTZ_EVENT_MASK_MOUSE = (
+    (1 << 1) |   # leftMouseDown
+    (1 << 2) |   # leftMouseUp
+    (1 << 5) |   # mouseMoved
+    (1 << 6) |   # leftMouseDragged
+    (1 << 3) |   # rightMouseDown
+    (1 << 4) |   # rightMouseUp
+    (1 << 7) |   # rightMouseDragged
+    (1 << 25) |  # otherMouseDown
+    (1 << 26) |  # otherMouseUp
+    (1 << 27)    # otherMouseDragged
+)
+_QUARTZ_EVENT_MASK_TABLET = (1 << 23) | (1 << 24)  # tabletPointer, tabletProximity
+_QUARTZ_EVENT_MASK = _QUARTZ_EVENT_MASK_MOUSE | _QUARTZ_EVENT_MASK_TABLET
+
+_K_CG_SESSION_EVENT_TAP = 1
+_K_CG_HEAD_INSERT_EVENT_TAP = 0
+_K_CG_EVENT_TAP_OPTION_LISTEN_ONLY = 1
+
+_K_CG_EVENT_TABLET_POINTER = 23
+_K_CG_EVENT_TABLET_PROXIMITY = 24
+_K_CG_EVENT_LEFT_MOUSE_DOWN = 1
+_K_CG_EVENT_LEFT_MOUSE_UP = 2
+_K_CG_EVENT_RIGHT_MOUSE_DOWN = 3
+_K_CG_EVENT_RIGHT_MOUSE_UP = 4
+_K_CG_EVENT_OTHER_MOUSE_DOWN = 25
+_K_CG_EVENT_OTHER_MOUSE_UP = 26
+
+_K_CG_MOUSE_EVENT_PRESSURE = 2
+_K_CG_MOUSE_EVENT_SUBTYPE = 7
+_K_CG_MOUSE_EVENT_SUBTYPE_TABLET_POINT = 1
+_K_CG_MOUSE_EVENT_SUBTYPE_TABLET_PROXIMITY = 2
+
+_K_CG_TABLET_EVENT_POINT_PRESSURE = 4
+_K_CG_TABLET_PROXIMITY_EVENT_POINTER_TYPE = 9
+_K_CG_TABLET_PROXIMITY_EVENT_ENTER_PROXIMITY = 10
+_K_CG_TABLET_POINTER_TYPE_PEN = 1
+_K_CG_TABLET_POINTER_TYPE_ERASER = 3
+
+_quartz_lock = threading.Lock()
+_quartz_samples = deque()
+_quartz_thread = None
+_quartz_run_loop = None
+_quartz_tap = None
+_quartz_source = None
+_quartz_errors = []
+_quartz_in_proximity = False
+_quartz_pointer_type = 0
+_quartz_callback = None
+
+
+def _quartz_append_sample(pressure, contact):
+    pressure = max(0.0, min(1.0, float(pressure)))
+    with _quartz_lock:
+        _quartz_samples.append((pressure, bool(contact)))
+
+
+def _quartz_load():
+    cg = ctypes.cdll.LoadLibrary(
+        "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
+    )
+    cf = ctypes.cdll.LoadLibrary(
+        "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+    )
+
+    c_void_p = ctypes.c_void_p
+    c_uint32 = ctypes.c_uint32
+    c_uint64 = ctypes.c_uint64
+    c_int32 = ctypes.c_int32
+    c_double = ctypes.c_double
+
+    CGEventTapCallBack = ctypes.CFUNCTYPE(
+        c_void_p, c_void_p, c_uint32, c_void_p, c_void_p
+    )
+
+    cg.CGEventTapCreate.argtypes = [
+        c_uint32, c_uint32, c_uint32, c_uint64, CGEventTapCallBack, c_void_p
+    ]
+    cg.CGEventTapCreate.restype = c_void_p
+    cg.CFMachPortCreateRunLoopSource.argtypes = [c_void_p, c_void_p, c_int32]
+    cg.CFMachPortCreateRunLoopSource.restype = c_void_p
+    cg.CGEventTapEnable.argtypes = [c_void_p, ctypes.c_bool]
+    cg.CGEventTapEnable.restype = None
+    cg.CGEventGetDoubleValueField.argtypes = [c_void_p, c_uint32]
+    cg.CGEventGetDoubleValueField.restype = c_double
+    cg.CGEventGetIntegerValueField.argtypes = [c_void_p, c_uint32]
+    cg.CGEventGetIntegerValueField.restype = c_int32
+
+    cf.CFRunLoopGetCurrent.argtypes = []
+    cf.CFRunLoopGetCurrent.restype = c_void_p
+    cf.CFRunLoopAddSource.argtypes = [c_void_p, c_void_p, c_void_p]
+    cf.CFRunLoopAddSource.restype = None
+    cf.CFRunLoopRun.argtypes = []
+    cf.CFRunLoopRun.restype = None
+    cf.CFRunLoopStop.argtypes = [c_void_p]
+    cf.CFRunLoopStop.restype = None
+    cf.CFRelease.argtypes = [c_void_p]
+    cf.CFRelease.restype = None
+
+    kCFRunLoopCommonModes = c_void_p.in_dll(cf, "kCFRunLoopCommonModes")
+    return cg, cf, CGEventTapCallBack, kCFRunLoopCommonModes
+
+
+def _quartz_event_callback(proxy, event_type, event, refcon):
+    global _quartz_in_proximity, _quartz_pointer_type
+    try:
+        cg = refcon
+        if event_type == _K_CG_EVENT_TABLET_PROXIMITY:
+            _quartz_pointer_type = int(
+                cg.CGEventGetIntegerValueField(
+                    event, _K_CG_TABLET_PROXIMITY_EVENT_POINTER_TYPE
+                )
+            )
+            _quartz_in_proximity = bool(
+                cg.CGEventGetIntegerValueField(
+                    event, _K_CG_TABLET_PROXIMITY_EVENT_ENTER_PROXIMITY
+                )
+            )
+            if not _quartz_in_proximity:
+                _quartz_append_sample(0.0, False)
+            return event
+
+        pen_like = _quartz_in_proximity and _quartz_pointer_type in (
+            _K_CG_TABLET_POINTER_TYPE_PEN,
+            _K_CG_TABLET_POINTER_TYPE_ERASER,
+        )
+
+        if event_type == _K_CG_EVENT_TABLET_POINTER:
+            pressure = float(
+                cg.CGEventGetDoubleValueField(
+                    event, _K_CG_TABLET_EVENT_POINT_PRESSURE
+                )
+            )
+            _quartz_append_sample(pressure, pressure > 0.0)
+            return event
+
+        # Mouse events can carry tablet pressure when subtype is tablet point.
+        subtype = int(cg.CGEventGetIntegerValueField(event, _K_CG_MOUSE_EVENT_SUBTYPE))
+        if subtype in (
+            _K_CG_MOUSE_EVENT_SUBTYPE_TABLET_POINT,
+            _K_CG_MOUSE_EVENT_SUBTYPE_TABLET_PROXIMITY,
+        ) or pen_like:
+            pressure = float(
+                cg.CGEventGetDoubleValueField(event, _K_CG_MOUSE_EVENT_PRESSURE)
+            )
+            is_down = event_type in (
+                _K_CG_EVENT_LEFT_MOUSE_DOWN,
+                _K_CG_EVENT_RIGHT_MOUSE_DOWN,
+                _K_CG_EVENT_OTHER_MOUSE_DOWN,
+            )
+            is_up = event_type in (
+                _K_CG_EVENT_LEFT_MOUSE_UP,
+                _K_CG_EVENT_RIGHT_MOUSE_UP,
+                _K_CG_EVENT_OTHER_MOUSE_UP,
+            )
+            contact = pressure > 0.0
+            if is_up:
+                contact = False
+                pressure = 0.0
+            elif is_down:
+                contact = True
+            _quartz_append_sample(pressure, contact)
+    except Exception:
+        # Never let exceptions escape into the system event tap.
+        pass
+    return event
+
+
+def open_quartz_context():
+    """Open a macOS CGEventTap for tablet pressure."""
+    global _quartz_thread, _quartz_run_loop, _quartz_tap, _quartz_source
+    global _quartz_errors, _quartz_in_proximity, _quartz_pointer_type
+    global _quartz_callback
+
+    close_quartz_context()
+    if sys.platform != "darwin":
+        return None
+    if os.environ.get("PYDPAINTER_NO_QUARTZ"):
+        return None
+
+    errors = []
+    try:
+        cg, cf, CGEventTapCallBack, kCFRunLoopCommonModes = _quartz_load()
+    except Exception as exc:
+        _quartz_errors = [str(exc)]
+        return None
+
+    # The callback must stay alive for the lifetime of the tap.
+    _quartz_callback = CGEventTapCallBack(
+        lambda proxy, etype, event, refcon: _quartz_event_callback(
+            proxy, etype, event, cg
+        )
+    )
+
+    tap = cg.CGEventTapCreate(
+        _K_CG_SESSION_EVENT_TAP,
+        _K_CG_HEAD_INSERT_EVENT_TAP,
+        _K_CG_EVENT_TAP_OPTION_LISTEN_ONLY,
+        _QUARTZ_EVENT_MASK,
+        _quartz_callback,
+        None,
+    )
+    if not tap:
+        _quartz_errors = [
+            "CGEventTapCreate failed; grant Input Monitoring/Accessibility permission"
+        ]
+        _quartz_callback = None
+        return None
+
+    source = cg.CFMachPortCreateRunLoopSource(None, tap, 0)
+    if not source:
+        cf.CFRelease(tap)
+        _quartz_errors = ["CFMachPortCreateRunLoopSource failed"]
+        _quartz_callback = None
+        return None
+
+    ready = threading.Event()
+
+    def run():
+        global _quartz_run_loop
+        try:
+            loop = cf.CFRunLoopGetCurrent()
+            _quartz_run_loop = loop
+            cf.CFRunLoopAddSource(loop, source, kCFRunLoopCommonModes)
+            cg.CGEventTapEnable(tap, True)
+            ready.set()
+            cf.CFRunLoopRun()
+        except Exception as exc:
+            with _quartz_lock:
+                _quartz_errors.append(str(exc))
+                ready.set()
+        finally:
+            _quartz_run_loop = None
+
+    thread = threading.Thread(target=run, name="pydpainter-quartz", daemon=True)
+    _quartz_tap = tap
+    _quartz_source = source
+    _quartz_thread = thread
+    _quartz_errors = errors
+    _quartz_in_proximity = False
+    _quartz_pointer_type = 0
+    with _quartz_lock:
+        _quartz_samples.clear()
+    thread.start()
+    ready.wait(timeout=2.0)
+    return True
+
+
+def close_quartz_context():
+    global _quartz_thread, _quartz_run_loop, _quartz_tap, _quartz_source
+    global _quartz_in_proximity, _quartz_pointer_type, _quartz_callback
+    thread = _quartz_thread
+    loop = _quartz_run_loop
+    tap = _quartz_tap
+    source = _quartz_source
+    _quartz_thread = None
+    _quartz_run_loop = None
+    _quartz_tap = None
+    _quartz_source = None
+    _quartz_in_proximity = False
+    _quartz_pointer_type = 0
+
+    if loop is not None:
+        try:
+            cf = ctypes.cdll.LoadLibrary(
+                "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+            )
+            cf.CFRunLoopStop.argtypes = [ctypes.c_void_p]
+            cf.CFRunLoopStop.restype = None
+            cf.CFRunLoopStop(loop)
+        except Exception:
+            pass
+    if thread is not None:
+        thread.join(timeout=2.0)
+    if tap is not None or source is not None:
+        try:
+            cf = ctypes.cdll.LoadLibrary(
+                "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+            )
+            cf.CFRelease.argtypes = [ctypes.c_void_p]
+            cf.CFRelease.restype = None
+            if source is not None:
+                cf.CFRelease(source)
+            if tap is not None:
+                cf.CFRelease(tap)
+        except Exception:
+            pass
+    _quartz_callback = None
+    with _quartz_lock:
+        _quartz_samples.clear()
+
+
+def poll_quartz_pressure():
+    """Return [(pressure, contact), ...] samples seen since the last poll."""
+    if not _quartz_thread:
+        return None
+    with _quartz_lock:
+        if not _quartz_samples:
+            return None
+        samples = list(_quartz_samples)
+        _quartz_samples.clear()
+    return samples
+
+
+def quartz_status():
+    return {
+        "backend": "quartz" if sys.platform == "darwin" else None,
+        "active": bool(_quartz_thread),
+        "in_proximity": bool(_quartz_in_proximity),
+        "pointer_type": int(_quartz_pointer_type),
+        "errors": list(_quartz_errors),
     }
 
 
@@ -838,6 +1158,8 @@ def open_native_context(hwnd=None):
         return open_wintab_context(hwnd)
     if sys.platform.startswith("linux"):
         return open_evdev_context()
+    if sys.platform == "darwin":
+        return open_quartz_context()
     return None
 
 
@@ -847,6 +1169,8 @@ def close_native_context():
         close_wintab_context()
     elif sys.platform.startswith("linux"):
         close_evdev_context()
+    elif sys.platform == "darwin":
+        close_quartz_context()
 
 
 def native_status():
@@ -857,6 +1181,8 @@ def native_status():
         return status
     if sys.platform.startswith("linux"):
         return evdev_status()
+    if sys.platform == "darwin":
+        return quartz_status()
     return {"backend": None}
 
 
@@ -864,5 +1190,7 @@ def poll_native_pressure():
     """Return pressure samples from non-SDL backends, if any."""
     if sys.platform.startswith("linux"):
         return poll_evdev_pressure()
+    if sys.platform == "darwin":
+        return poll_quartz_pressure()
     return None
 
