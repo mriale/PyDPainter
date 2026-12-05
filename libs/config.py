@@ -2226,19 +2226,22 @@ class pydpainter:
                 pygame.time.set_timer(self.CYCLEEVENTS[rangenum], crange.rate_to_milli())
 
     def _resize_surface(self, image, width, height, resize):
-        new_image = pygame.Surface((width, height), 0, 8)
-        new_image.set_palette(self.pal)
+        indexed = image.get_bytesize() == 1
         if resize:
-            src = image
-            if src.get_bytesize() != 1:
-                # transform.scale() requires matching formats.  Reference
-                # backgrounds can be RGB, so convert them to the palette first.
-                src = pygame.Surface(src.get_size(), 0, 8)
-                src.set_palette(self.pal)
-                src.blit(image, (0, 0))
-            pygame.transform.scale(src, (width, height), new_image)
+            # scale() keeps the source format: indexed stays indexed and a
+            # reference stays truecolor instead of being quantized.
+            new_image = pygame.transform.scale(image, (width, height))
         else:
+            if indexed:
+                new_image = pygame.Surface((width, height), 0, 8)
+            else:
+                # Reference layers are truecolor; keep them at 24-bit instead
+                # of palette-converting them while resizing the page.
+                flags = image.get_flags() & pygame.SRCALPHA
+                new_image = pygame.Surface((width, height), flags)
             new_image.blit(image, (0, 0))
+        if indexed:
+            new_image.set_palette(self.pal)
         return new_image
 
     def _resize_stack_layers(self, st, width, height, resize):

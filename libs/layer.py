@@ -11,19 +11,7 @@ with contextlib.redirect_stdout(None):
 
 from libs.gadget import GadgetEvent
 
-import numpy as np
-
 config = None
-
-# 4x4 ordered dither matrix used to approximate layer opacity in an
-# indexed-color display.  Index 0 in every user layer is transparent.
-_BAYER4 = np.array([
-    [ 0,  8,  2, 10],
-    [12,  4, 14,  6],
-    [ 3, 11,  1,  9],
-    [15,  7, 13,  5],
-], dtype=np.uint8)
-_BAYER_THRESHOLD = ((_BAYER4.astype(np.float32) + 0.5) * 255.0 / 16.0)
 
 def layer_set_config(config_in):
     global config
@@ -194,13 +182,19 @@ class LayerStack:
             return pygame.surfarray.array2d(tmp)
         return pygame.surfarray.array2d(img)
 
-    def composite(self, exclude=[]):
-        """Composite all visible layers into a new indexed 8-bit surface.
+    @staticmethod
+    def _is_reference(layer):
+        """True for a reference picture layer (the 24-bit tracing image)."""
+        return layer.kind == "reference" or layer.indicator == "R"
 
-        The stack is composited from scratch so model surfaces are never
-        modified (no set_colorkey/set_alpha on layer images). Index 0 is
-        transparent on every layer; the bottom is filled with palette
-        index 0.
+    def composite(self, exclude=[]):
+        """Flatten all visible picture layers into a new indexed surface.
+
+        Reference layers are not part of the indexed picture: they are only
+        shown on screen and are never included in a saved image or animation.
+        Layer opacity is deliberately ignored while flattening; a layer is
+        written at full (255) alpha even when the on-screen slider shows a
+        lower value.
         """
         pal = self.get_palette()
         if pal is None and config is not None:
@@ -220,28 +214,21 @@ class LayerStack:
         for layer in self.sorted_layers():
             if not layer.visible or layer.indicator in exclude:
                 continue
+            if self._is_reference(layer):
+                continue
             if isinstance(layer.image, pygame.Surface):
-                if layer.opacity <= 0:
-                    continue
+                # Layer opacity is a display-only setting: flattening always
+                # writes the layer at full (255) alpha, even at opacity 0.
                 arr = self._layer_array(layer, size, pal)
-                # References ("R") are images, not transparent indexed layers.
-                keyed = layer.kind != "reference" and layer.indicator != "R"
-                layers_data.append((arr, keyed, layer.opacity, layer.transparent_index))
+                layers_data.append((arr, layer.transparent_index))
             elif layer.image is not None and "draw" in dir(layer.image):
                 overlays.append(layer)
 
         if layers_data:
-            w, h = size
             dst = pygame.surfarray.pixels2d(pic)
             try:
-                for arr, keyed, opacity, transparent_index in layers_data:
-                    mask = arr != transparent_index if keyed else np.ones(arr.shape, dtype=bool)
-                    if opacity < 255:
-                        # Ordered dither approximates alpha while staying in
-                        # the palette, so flattening matches the display.
-                        xx, yy = np.indices((w, h))
-                        threshold = _BAYER_THRESHOLD[yy % 4, xx % 4]
-                        mask = mask & (threshold < opacity)
+                for arr, transparent_index in layers_data:
+                    mask = arr != transparent_index
                     dst[mask] = arr[mask]
             finally:
                 del dst
@@ -254,15 +241,73 @@ class LayerStack:
                 layer.blit(pic, (0, 0))
         return pic
 
+    def _blit_indexed_layer(self, screen, layer):
+        """Draw an indexed layer with real transparency, not a dither."""
+        src = layer.image.copy()
+        if layer.transparent_index is not None:
+            src.set_colorkey(layer.transparent_index)
+        if layer.opacity < 255:
+            src.set_alpha(layer.opacity)
+        screen.blit(src, (0, 0))
+
+    def _blit_reference_layer(self, screen, layer):
+        """Draw a reference layer as a truecolor image."""
+        img = layer.image
+        if img.get_bytesize() == 1:
+            # Older files may still contain an indexed reference; promote it
+            # to truecolor so it is never quantized on screen.
+            rgb = pygame.Surface(img.get_size(), 0)
+            rgb.blit(img, (0, 0))
+            img = rgb
+        if layer.opacity < 255:
+            img = img.copy()
+            img.set_alpha(layer.opacity)
+        screen.blit(img, (0, 0))
+
+    def _composite_display(self, exclude=[]):
+        """Composite the stack for on-screen display in truecolor.
+
+        The reference picture is drawn first as a 24-bit image, then the
+        indexed layers are alpha-blended over it using their real opacity.
+        """
+        pal = self.get_palette()
+        if pal is None and config is not None:
+            pal = getattr(config, "pal", None)
+        size = self.get_page_size()
+        pic = pygame.Surface(size, 0)
+        if pal is not None and len(pal) > 0:
+            pic.fill(tuple(pal[0][:3]))
+        else:
+            pic.fill((0, 0, 0))
+
+        overlays = []
+        for layer in self.sorted_layers():
+            if not layer.visible or layer.indicator in exclude:
+                continue
+            if isinstance(layer.image, pygame.Surface):
+                if layer.opacity <= 0:
+                    continue
+                if self._is_reference(layer):
+                    self._blit_reference_layer(pic, layer)
+                else:
+                    self._blit_indexed_layer(pic, layer)
+            elif layer.image is not None and "draw" in dir(layer.image):
+                overlays.append(layer)
+
+        # Non-surface layers (the stencil) are overlays and drawn last.
+        for layer in overlays:
+            layer.blit(pic, (0, 0))
+        return pic
+
     def blit(self, screen, offset=(0,0), rect=None, exclude=[]):
-        pic = self.composite(exclude=exclude)
+        pic = self._composite_display(exclude=exclude)
         if rect is None:
             screen.blit(pic, offset)
         else:
             screen.blit(pic, offset, rect)
 
     def get_at(self, coords):
-        image = self.composite()
+        image = self._composite_display()
         return tuple(image.get_at(coords))[0:3]
 
     def _pixel_index(self, img, x, y, pal):
@@ -286,7 +331,7 @@ class LayerStack:
         if pal is None and config is not None:
             pal = getattr(config, "pal", None)
         for layer in reversed(self.sorted_layers()):
-            if not layer.visible:
+            if not layer.visible or self._is_reference(layer):
                 continue
             img = layer.image
             if not isinstance(img, pygame.Surface) or layer.opacity <= 0:
@@ -294,13 +339,8 @@ class LayerStack:
             if x < 0 or y < 0 or x >= img.get_width() or y >= img.get_height():
                 continue
             idx = self._pixel_index(img, x, y, pal)
-            keyed = layer.kind != "reference" and layer.indicator != "R"
-            if keyed and idx == layer.transparent_index:
+            if idx == layer.transparent_index:
                 continue
-            if layer.opacity < 255:
-                threshold = _BAYER_THRESHOLD[y % 4, x % 4]
-                if not (threshold < layer.opacity):
-                    continue
             return idx
         return 0
 
@@ -356,37 +396,24 @@ class LayerStack:
         if below is None or not isinstance(below.image, pygame.Surface) or \
            not isinstance(layer.image, pygame.Surface):
             return False
+        # A reference picture is not part of the indexed picture, so it can
+        # never be an indexed merge target.
+        if self._is_reference(below) or self._is_reference(layer):
+            return False
         # Merge onto an indexed copy of the lower layer so the result stays
-        # in the palette model even if "below" is an RGB reference image.
+        # in the palette model.
         below_image = below.image
         if below_image.get_bytesize() != 1:
             converted = pygame.Surface(below_image.get_size(), 0, 8)
             converted.set_palette(config.pal)
             converted.blit(below_image, (0, 0))
             below_image = converted
-        # Composite just these two layers, keeping the lower layer opaque.
+        # Flattening ignores the layer opacity, so the merged pixels are
+        # written at full opacity just like a saved picture would be.
         result = below_image.copy()
-        if layer.opacity < 255:
-            pic = pygame.Surface(result.get_size(), 0, 8)
-            pic.set_palette(result.get_palette() or config.pal)
-            pic.blit(result, (0,0))
-            arr = pygame.surfarray.array2d(layer.image)
-            src = pygame.surfarray.pixels2d(pic)
-            try:
-                mask = arr != layer.transparent_index
-                if layer.opacity < 255:
-                    h, w = arr.shape[1], arr.shape[0]
-                    xx, yy = np.indices((w, h))
-                    threshold = _BAYER_THRESHOLD[yy % 4, xx % 4]
-                    mask = mask & (threshold < layer.opacity)
-                src[mask] = arr[mask]
-            finally:
-                del src
-            result = pic
-        else:
-            top = layer.image.copy()
-            top.set_colorkey(layer.transparent_index)
-            result.blit(top, (0,0))
+        top = layer.image.copy()
+        top.set_colorkey(layer.transparent_index)
+        result.blit(top, (0,0))
         below.image = result
         below.image.set_palette(config.pal)
         self.delete(name)

@@ -1614,8 +1614,9 @@ class DoBackgroundOpen(MenuAction):
         filename = file_req(config.pixel_req_canvas, "Open Background Picture", "Open", config.filepath, config.filename)
         if filename != (()) and filename != "":
             try:
-                bg_img = pygame.image.load(filename)
-                bg_img = pygame.transform.smoothscale(bg_img.convert(), config.pixel_canvas.get_size())
+                # References are 24-bit tracing images, never palette data.
+                bg_img = pygame.image.load(filename).convert(24)
+                bg_img = pygame.transform.smoothscale(bg_img, config.pixel_canvas.get_size())
                 if config.anim.num_frames > 1:
                     config.anim.save_curr_frame()
                 config.stash_structural()

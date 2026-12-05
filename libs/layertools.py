@@ -105,7 +105,8 @@ def refresh_layer_gadgets(minitoolbar=None):
         for other in layers.sorted_layers():
             if other.priority >= current.priority:
                 break
-            if isinstance(other.image, pygame.Surface):
+            if isinstance(other.image, pygame.Surface) and \
+               other.kind != "reference" and other.indicator != "R":
                 can_merge = True
 
     tool_enabled = {

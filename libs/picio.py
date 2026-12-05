@@ -691,16 +691,56 @@ def _surface_from_png(data, pal, index_aligned=False):
     out.set_palette(pal if pal is not None else config.pal)
     return out
 
+def _truecolor_surface_from_png(data):
+    """Decode a reference layer as a 24-bit truecolor surface.
+
+    References are tracing images, not picture data, so they must never be
+    palette-converted.  Indexed PNGs written by older versions are promoted.
+    """
+    img = pygame.image.load(io.BytesIO(data), "layer.png")
+    if img.get_bytesize() == 1:
+        rgb = pygame.Surface(img.get_size(), 0)
+        rgb.blit(img, (0, 0))
+        img = rgb
+    if img.get_flags() & pygame.SRCALPHA:
+        # Keep the 24-bit contract; the layer opacity is stored separately.
+        rgb = pygame.Surface(img.get_size(), 0)
+        rgb.blit(img, (0, 0))
+        img = rgb
+    return img
+
 def _ora_layer_list(config):
     layers = []
     for name in config.layers.names():
         layer = config.layers.get(name)
-        if layer.kind == "stencil" or layer.indicator == "R":
+        if layer.kind == "stencil":
             continue
         if not isinstance(layer.image, pygame.Surface):
             continue
         layers.append((name, layer))
     return layers
+
+def _is_reference_layer(layer):
+    return layer.kind == "reference" or layer.indicator == "R"
+
+def _truecolor_png_bytes(surface):
+    """Encode a Surface as a 24-bit truecolor PNG (used for references)."""
+    img = surface
+    if img.get_bytesize() == 1:
+        # Legacy indexed reference: promote it before saving so the ORA file
+        # never stores the tracing image through the picture palette.
+        rgb = pygame.Surface(img.get_size(), 0)
+        rgb.blit(img, (0, 0))
+        img = rgb
+    if img.get_flags() & pygame.SRCALPHA:
+        # Reference layers are 24-bit, so drop per-pixel alpha (the layer's
+        # own opacity is preserved separately in stack.xml).
+        rgb = pygame.Surface(img.get_size(), 0)
+        rgb.blit(img, (0, 0))
+        img = rgb
+    out = io.BytesIO()
+    pygame.image.save(img, out, "layer.png")
+    return out.getvalue()
 
 def save_ora(filename, config):
     layers = _ora_layer_list(config)
@@ -716,12 +756,18 @@ def save_ora(filename, config):
         z.writestr(zi, b"image/openraster")
 
         for i, (name, layer) in enumerate(layers):
-            # Index 0 is transparent on every PyDPainter layer.  Without a
-            # tRNS chunk, PNG readers such as GIMP treat the layers as fully
-            # opaque and only the topmost one is visible.
-            z.writestr(f"data/layer{i}.png",
-                       _png_bytes(layer.image,
-                                  transparent_index=getattr(layer, "transparent_index", 0)))
+            if _is_reference_layer(layer):
+                # Reference images stay 24-bit and keep the layer opacity in
+                # stack.xml; they are not part of the indexed merged image.
+                z.writestr(f"data/layer{i}.png",
+                           _truecolor_png_bytes(layer.image))
+            else:
+                # Index 0 is transparent on every PyDPainter layer.  Without a
+                # tRNS chunk, PNG readers such as GIMP treat the layers as fully
+                # opaque and only the topmost one is visible.
+                z.writestr(f"data/layer{i}.png",
+                           _png_bytes(layer.image,
+                                      transparent_index=getattr(layer, "transparent_index", 0)))
         z.writestr("mergedimage.png", _png_bytes(merged))
 
         # Keep the IFF-style per-picture settings (palette size/color depth,
@@ -837,21 +883,29 @@ def load_ora(filename, config):
             src = node.get("src")
             if not src or src not in names:
                 continue
-            # Our iffinfo CMAP and the PNG indices share the same ordering,
-            # even when the PNG's own PLTE has padded/nudged colors.
-            index_aligned = iffinfo is not None and iffinfo["cmap"] is not None
-            img = _surface_from_png(z.read(src), pal, index_aligned=index_aligned)
-            if pal is None and img.get_bytesize() == 1:
-                p = img.get_palette()
-                if p is not None:
-                    pal = [tuple(c) for c in p]
+            kind = node.get("{%s}kind" % pydns, "")
+            indicator = node.get("{%s}indicator" % pydns, "")
+            is_reference = kind == "reference" or indicator == "R"
+            if is_reference:
+                # A reference layer is a 24-bit tracing image and must not be
+                # palette-converted when the file is loaded.
+                img = _truecolor_surface_from_png(z.read(src))
+            else:
+                # Our iffinfo CMAP and the PNG indices share the same ordering,
+                # even when the PNG's own PLTE has padded/nudged colors.
+                index_aligned = iffinfo is not None and iffinfo["cmap"] is not None
+                img = _surface_from_png(z.read(src), pal, index_aligned=index_aligned)
+                if pal is None and img.get_bytesize() == 1:
+                    p = img.get_palette()
+                    if p is not None:
+                        pal = [tuple(c) for c in p]
             entries.append({
                 "name": node.get("name") or "layer",
                 "image": img,
                 "visible": node.get("visibility", "visible") != "hidden",
                 "opacity": max(0, min(255, int(round(float(node.get("opacity", "1.0")) * 255)))),
-                "kind": node.get("{%s}kind" % pydns, ""),
-                "indicator": node.get("{%s}indicator" % pydns, ""),
+                "kind": kind,
+                "indicator": indicator,
             })
 
     if not entries:
@@ -877,7 +931,8 @@ def load_ora(filename, config):
         for entry in bottom_up:
             if entry["kind"] == "canvas" and canvas_entry is None:
                 canvas_entry = entry
-            elif entry["kind"] == "background" and background_entry is None:
+            elif (entry["kind"] in ("background", "reference") or
+                  entry["indicator"] == "R") and background_entry is None:
                 background_entry = entry
             else:
                 users.append(entry)
@@ -908,11 +963,15 @@ def load_ora(filename, config):
         "kind": "canvas", "indicator": canvas_entry["indicator"],
     })
     if background_entry is not None:
+        bg_kind = background_entry["kind"] or "background"
+        bg_indicator = background_entry["indicator"]
+        if not bg_indicator:
+            bg_indicator = "R" if bg_kind == "reference" else "B"
         pending.append({
             "name": "background", "image": background_entry["image"],
             "priority": 0, "visible": background_entry["visible"],
-            "opacity": background_entry["opacity"], "kind": "background",
-            "indicator": background_entry["indicator"] or "B",
+            "opacity": background_entry["opacity"], "kind": bg_kind,
+            "indicator": bg_indicator,
         })
 
     slot = 2
@@ -921,6 +980,10 @@ def load_ora(filename, config):
         if slot > 9:
             # The panel only has eight user slots; keep the picture intact
             # by merging any extra layers onto the topmost user layer.
+            if entry["kind"] == "reference" or entry["indicator"] == "R":
+                # A second reference has no slot; it is not picture data, so
+                # it cannot be merged into the indexed layer.
+                continue
             if top_user is None:
                 top_user = pending[0]["image"]
             _merge_keyed(top_user, entry["image"])
@@ -929,7 +992,7 @@ def load_ora(filename, config):
         pending.append({
             "name": name, "image": entry["image"], "priority": slot,
             "visible": entry["visible"], "opacity": entry["opacity"],
-            "kind": "user", "indicator": entry["indicator"],
+            "kind": entry["kind"] or "user", "indicator": entry["indicator"],
         })
         top_user = entry["image"]
         slot += 1
@@ -938,6 +1001,10 @@ def load_ora(filename, config):
         merged = pygame.Surface((w, h), 0, 8)
         merged.set_palette(upal)
         for entry in bottom_up:
+            # Reference layers are truecolor tracing images and are never part
+            # of the indexed picture.
+            if entry["kind"] == "reference" or entry["indicator"] == "R":
+                continue
             _merge_keyed(merged, entry["image"])
     else:
         merged.set_palette(upal)
