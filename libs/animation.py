@@ -23,6 +23,7 @@ anim_filetype_list = np.array([
 ["ANBR", "Amiga IFF animbrush"],
 ["ANMB", "Amiga IFF animbrush"],
 ["GIF", "Animated GIF"],
+["ORA", "OpenRaster layered animation"],
 ])
 
 #Only GIF files trigger the scale chooser with the system file dialog.

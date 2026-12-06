@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 # vim: tabstop=8 expandtab shiftwidth=4 softtabstop=4
 
+import hashlib
 import math
 import os.path
 import random
@@ -17,6 +18,8 @@ from operator import attrgetter
 from libs.colorrange import *
 from libs.prim import *
 from libs.animation import *
+import libs.animation
+from libs.layer import Layer, LayerStack
 from libs.gifparser import *
 from libs.gifwriter import *
 from libs.pngwriter import surface_png_bytes, save_indexed_png
@@ -709,16 +712,219 @@ def _truecolor_surface_from_png(data):
         img = rgb
     return img
 
-def _ora_layer_list(config):
+def _ora_layer_list_from_stack(stack):
+    """Return (name, layer) pairs for a stack, bottom layer first."""
     layers = []
-    for name in config.layers.names():
-        layer = config.layers.get(name)
-        if layer.kind == "stencil":
+    if stack is None:
+        return layers
+    for name in stack.names():
+        layer = stack.get(name)
+        if layer is None or layer.kind == "stencil":
             continue
         if not isinstance(layer.image, pygame.Surface):
             continue
         layers.append((name, layer))
     return layers
+
+def _ora_layer_list(config):
+    return _ora_layer_list_from_stack(config.layers)
+
+def _frame_ora_layers(frame):
+    """Return the picture layers of one animation frame, bottom first."""
+    layers = _ora_layer_list_from_stack(getattr(frame, "layers", None))
+    if not layers:
+        image = getattr(frame, "image", None)
+        if isinstance(image, pygame.Surface):
+            layers = [("canvas", Layer(image, priority=1, kind="canvas"))]
+    return layers
+
+def _frame_truepal(frame):
+    pal = getattr(frame, "truepal", None)
+    if not pal:
+        pal = getattr(frame, "pal", None)
+    return list(pal) if pal else None
+
+def _ora_layer_png_bytes(layer, truepal):
+    if _is_reference_layer(layer):
+        # Reference images stay 24-bit and keep the layer opacity in
+        # stack.xml; they are not part of the indexed picture.
+        return _truecolor_png_bytes(layer.image)
+    # The PNG carries the frame's exact palette so it is self-describing.
+    # Index 0 is transparent on every PyDPainter layer.
+    return _png_bytes(layer.image, palette=truepal,
+                      transparent_index=getattr(layer, "transparent_index", 0))
+
+def _ora_thumbnail_bytes(merged, max_size=256):
+    """Encode a small preview PNG for the ORA Thumbnails folder."""
+    w, h = merged.get_size()
+    longest = max(w, h)
+    if longest > max_size:
+        scale = max_size / longest
+        size = (max(1, int(round(w * scale))), max(1, int(round(h * scale))))
+        thumb = merged
+        if thumb.get_bytesize() == 1:
+            # smoothscale only accepts 24/32-bit surfaces.
+            rgb = pygame.Surface(thumb.get_size(), 0)
+            rgb.blit(thumb, (0, 0))
+            thumb = rgb
+        thumb = pygame.transform.smoothscale(thumb, size)
+    else:
+        thumb = merged
+    if thumb.get_bytesize() == 1:
+        return _png_bytes(thumb)
+    return _truecolor_png_bytes(thumb)
+
+def _flattened_frame(frame, config, size):
+    stack = getattr(frame, "layers", None)
+    if stack is not None and hasattr(stack, "get_flattened"):
+        pic = stack.get_flattened(exclude=["R"])
+        if pic is not None:
+            return pic
+    pic = getattr(frame, "image", None)
+    if pic is None:
+        pic = pygame.Surface(size, 0, 8)
+        pic.set_palette(config.pal)
+        pic.fill(0)
+    return pic
+
+def save_ora_animation(filename, config, status_func=None):
+    """Save an animation as an OpenRaster file with one group per frame.
+
+    Each frame is an isolated nested <stack> containing that frame's layers.
+    Frame 1 is written last (the bottom of the root stack) to match GIMP's
+    animation convention, and only the current frame's layers are marked
+    visible so ordinary ORA viewers show one coherent image.  PyDPainter
+    specific animation metadata is stored in namespaced attributes.
+    """
+    pydns = "https://github.com/mriale/pydpainter"
+    ET.register_namespace("pyd", pydns)
+
+    anim = getattr(config, "anim", None)
+    frames = list(getattr(anim, "frame", []) or [])
+    if not frames:
+        # Saving a single-frame document through the animation path should
+        # still produce a valid (one group) ORA.
+        image = getattr(config, "pixel_canvas", None)
+        layers = getattr(config, "layers", None)
+        frames = [libs.animation.Frame(image, delay=4, pal=list(config.pal),
+                                       truepal=list(config.truepal), layers=layers)]
+        anim = None
+
+    num_frames = len(frames)
+    try:
+        current = int(getattr(anim, "curr_frame", 1))
+    except (TypeError, ValueError):
+        current = 1
+    current = max(1, min(current, num_frames))
+
+    w = getattr(config, "pixel_width", None)
+    h = getattr(config, "pixel_height", None)
+    if not w or not h:
+        first = getattr(frames[current-1], "image", None)
+        if first is not None:
+            w, h = first.get_size()
+        else:
+            w, h = 1, 1
+    w, h = int(w), int(h)
+
+    fps = getattr(anim, "frame_rate", None)
+    if fps is None:
+        fps = 10
+    try:
+        fps = max(1, int(round(float(fps))))
+    except (TypeError, ValueError):
+        fps = 10
+    # Record whether every frame really shares one palette.  The loader infers
+    # palette keys from the per-frame palettes, so this flag must agree with
+    # them rather than with a possibly stale in-memory animation setting.
+    frame_palettes = [_frame_truepal(frame) for frame in frames]
+    global_palette = all(pal == frame_palettes[0]
+                         for pal in frame_palettes[1:])
+
+    with zipfile.ZipFile(filename, "w", zipfile.ZIP_DEFLATED) as z:
+        # The mimetype entry must be first and uncompressed.
+        zi = zipfile.ZipInfo("mimetype")
+        zi.compress_type = zipfile.ZIP_STORED
+        z.writestr(zi, b"image/openraster")
+
+        root = ET.Element("image", {
+            "w": str(w), "h": str(h), "version": "0.0.6",
+            "{%s}animation" % pydns: "1",
+            "{%s}frame-count" % pydns: str(num_frames),
+            "{%s}fps" % pydns: str(fps),
+            "{%s}current-frame" % pydns: str(current),
+            "{%s}global-palette" % pydns: "1" if global_palette else "0",
+        })
+        root_stack = ET.SubElement(root, "stack", {"name": "root"})
+
+        written = set()
+        merged = None
+
+        # OpenRaster lists topmost children first, so write the last frame
+        # first and frame 1 last: frame 1 ends up at the bottom, like GIMP.
+        for frame_index in range(num_frames - 1, -1, -1):
+            frame = frames[frame_index]
+            is_current = (frame_index == current - 1)
+            truepal = _frame_truepal(frame)
+            try:
+                delay = float(getattr(frame, "delay", 4))
+            except (TypeError, ValueError):
+                delay = 4.0
+            delay_ms = max(1, int(round(1000.0 * delay / 60.0)))
+
+            group = ET.SubElement(root_stack, "stack", {
+                "name": f"Frame {frame_index + 1}",
+                "visibility": "visible" if is_current else "hidden",
+                "{%s}frame" % pydns: str(frame_index + 1),
+                "{%s}delay-ms" % pydns: str(delay_ms),
+            })
+
+            layers = _frame_ora_layers(frame)
+            # Inside a group the first layer is again the topmost one.
+            for name, layer in reversed(layers):
+                data = _ora_layer_png_bytes(layer, truepal)
+                digest = hashlib.sha256(data).hexdigest()
+                src = f"data/{digest}.png"
+                if src not in written:
+                    z.writestr(src, data)
+                    written.add(src)
+
+                visible = bool(getattr(layer, "visible", True))
+                attrs = {
+                    "name": name,
+                    "src": src,
+                    "x": "0", "y": "0",
+                    # Only the current frame is shown by generic ORA viewers.
+                    # The real per-layer visibility is kept in pyd:visible.
+                    "visibility": "visible" if (is_current and visible) else "hidden",
+                    "opacity": f"{getattr(layer, 'opacity', 255) / 255.0:.4f}",
+                    "{%s}kind" % pydns: getattr(layer, "kind", "user"),
+                    "{%s}indicator" % pydns: getattr(layer, "indicator", ""),
+                    "{%s}visible" % pydns: "1" if visible else "0",
+                }
+                ET.SubElement(group, "layer", attrs)
+
+            if is_current:
+                merged = _flattened_frame(frame, config, (w, h))
+
+            if status_func:
+                status_func((num_frames - frame_index) / num_frames)
+
+        if merged is None:
+            merged = _flattened_frame(frames[current-1], config, (w, h))
+
+        z.writestr("mergedimage.png", _png_bytes(merged))
+        z.writestr("Thumbnails/thumbnail.png", _ora_thumbnail_bytes(merged))
+
+        # Keep the IFF-style per-picture settings from the current frame.
+        info = io.BytesIO()
+        _write_iffinfo(info, config, include_palette=True)
+        finish_iff(info, close=False)
+        z.writestr("iffinfo", info.getvalue())
+
+        z.writestr("stack.xml",
+                   ET.tostring(root, encoding="UTF-8", xml_declaration=True))
+
 
 def _is_reference_layer(layer):
     return layer.kind == "reference" or layer.indicator == "R"
@@ -846,6 +1052,307 @@ def _parse_iffinfo(data):
         pass
     return info
 
+def _ora_localname(tag):
+    return tag.rsplit("}", 1)[-1]
+
+def _decode_ora_frame_entries(z, names, node, pydns):
+    """Decode the direct <layer> children of one animation frame group."""
+    entries = []
+    for child in list(node):
+        if _ora_localname(child.tag) != "layer":
+            continue
+        src = child.get("src")
+        if not src or src not in names:
+            continue
+        kind = child.get("{%s}kind" % pydns, "")
+        indicator = child.get("{%s}indicator" % pydns, "")
+        is_reference = kind == "reference" or indicator == "R"
+        data = z.read(src)
+        palette = None
+        if is_reference:
+            img = _truecolor_surface_from_png(data)
+        else:
+            decoded = decode_indexed_png(data)
+            if decoded is not None:
+                # Keep the exact per-frame palette from the PNG.  Duplicate
+                # colors stay separate here; unique_palette() is applied later
+                # for display, just like GIF loading does.
+                palette = [tuple(c) for c in decoded.palette]
+                img = pygame.image.frombytes(decoded.indices,
+                                             (decoded.width, decoded.height), "P")
+                img.set_palette(palette)
+            else:
+                img = _surface_from_png(data, None, index_aligned=False)
+        visible_attr = child.get("{%s}visible" % pydns)
+        if visible_attr is not None:
+            visible = visible_attr not in ("0", "false", "False")
+        else:
+            visible = child.get("visibility", "visible") != "hidden"
+        try:
+            opacity = int(round(float(child.get("opacity", "1.0")) * 255))
+        except (TypeError, ValueError):
+            opacity = 255
+        entries.append({
+            "name": child.get("name") or "layer",
+            "image": img,
+            "visible": visible,
+            "opacity": max(0, min(255, opacity)),
+            "kind": kind,
+            "indicator": indicator,
+            "palette": palette,
+        })
+    return entries
+
+def _frame_palette_from_entries(entries, fallback):
+    for entry in entries:
+        if entry.get("palette"):
+            return list(entry["palette"])
+    return list(fallback) if fallback else []
+
+def _ora_build_frame_stack(entries, config, upal, w, h):
+    """Build one frame's LayerStack from its XML entries.
+
+    ``entries`` are in XML order (topmost first).  The frame own layers are
+    kept separate from every other frame's stack.
+    """
+    bottom_up = list(reversed(entries))
+    has_kinds = any(entry["kind"] for entry in entries)
+
+    canvas_entry = None
+    background_entries = []
+    users = []
+    if has_kinds:
+        for entry in bottom_up:
+            if entry["kind"] == "canvas" and canvas_entry is None:
+                canvas_entry = entry
+            elif entry["kind"] in ("background", "reference") or \
+                    entry["indicator"] == "R":
+                background_entries.append(entry)
+            else:
+                users.append(entry)
+    elif bottom_up:
+        canvas_entry = bottom_up[0]
+        users = bottom_up[1:]
+
+    # Reserve the slot names so a user layer can never displace the canvas,
+    # the single background/reference slot or the stencil pseudo-layer.
+    used = {"background", "fg"}
+
+    def unique_name(name):
+        name = name or "layer"
+        while name in used:
+            name += "_"
+        used.add(name)
+        return name
+
+    stack = LayerStack(indicatorx=getattr(config, "LAYER_INDICATORX", 0))
+    stack.config = config
+
+    if canvas_entry is None:
+        canvas_image = pygame.Surface((w, h), 0, 8)
+        canvas_image.set_palette(upal)
+        canvas_image.fill(0)
+        canvas_visible = True
+        canvas_opacity = 255
+        canvas_indicator = ""
+    else:
+        canvas_image = canvas_entry["image"]
+        canvas_visible = canvas_entry["visible"]
+        canvas_opacity = canvas_entry["opacity"]
+        canvas_indicator = canvas_entry["indicator"]
+    stack.set("canvas", canvas_image, priority=1, visible=canvas_visible,
+              opacity=canvas_opacity, kind="canvas",
+              indicator=canvas_indicator)
+    used.add("canvas")
+
+    # Background/reference lives in slot 0.  Only one is supported by the
+    # layer panel; any extra references have no slot and are skipped.
+    for entry in background_entries:
+        if stack.has_key("background"):
+            continue
+        bg_kind = entry["kind"] or "background"
+        bg_indicator = entry["indicator"]
+        if not bg_indicator:
+            bg_indicator = "R" if bg_kind == "reference" else "B"
+        stack.set("background", entry["image"], priority=0,
+                  visible=entry["visible"], opacity=entry["opacity"],
+                  kind=bg_kind, indicator=bg_indicator)
+
+    slot = 2
+    top_user = None
+    for entry in users:
+        if slot > 9:
+            # The panel only has eight user slots; keep the picture intact
+            # by merging any extra layers onto the topmost user layer.
+            if entry["kind"] == "reference" or entry["indicator"] == "R":
+                continue
+            if top_user is None:
+                top_user = canvas_image
+            _merge_keyed(top_user, entry["image"])
+            continue
+        name = unique_name(entry["name"])
+        stack.set(name, entry["image"], priority=slot,
+                  visible=entry["visible"], opacity=entry["opacity"],
+                  kind=entry["kind"] or "user",
+                  indicator=entry["indicator"])
+        top_user = entry["image"]
+        slot += 1
+
+    stack.current_layer_name = "canvas"
+    return stack
+
+def _pending_from_stack(stack):
+    """Convert a frame stack into the pending list used by bootstrap_layers."""
+    pending = []
+    for name in stack.names():
+        layer = stack.get(name)
+        if layer is None or not isinstance(layer.image, pygame.Surface):
+            continue
+        if layer.kind == "stencil":
+            continue
+        pending.append({
+            "name": name,
+            "image": layer.image,
+            "priority": layer.priority,
+            "visible": layer.visible,
+            "opacity": layer.opacity,
+            "kind": layer.kind,
+            "indicator": layer.indicator,
+        })
+    return pending
+
+def _load_ora_animation(z, names, root, config, pydns, iffinfo, merged, pal, w, h):
+    """Load an ORA that carries PyDPainter animation metadata."""
+    root_stack = None
+    for child in list(root):
+        if _ora_localname(child.tag) == "stack":
+            root_stack = child
+            break
+    if root_stack is None:
+        raise Exception("OpenRaster animation contains no stack")
+
+    frame_nodes = [child for child in list(root_stack)
+                   if _ora_localname(child.tag) == "stack" and
+                   child.get("{%s}frame" % pydns) is not None]
+    if not frame_nodes:
+        raise Exception("OpenRaster animation contains no frames")
+
+    def frame_number(node):
+        try:
+            return int(node.get("{%s}frame" % pydns))
+        except (TypeError, ValueError):
+            return 0
+
+    # Group children are stored topmost first; sorting by the frame index
+    # gives frame 1 first, i.e. bottom to top.
+    frame_nodes = sorted(frame_nodes, key=frame_number)
+
+    def meta(name, default):
+        key = "{%s}%s" % (pydns, name)
+        value = root.get(key)
+        if value is None:
+            value = root_stack.get(key)
+        return default if value is None else value
+
+    frames = []
+    previous_palette = None
+    for index, node in enumerate(frame_nodes):
+        entries = _decode_ora_frame_entries(z, names, node, pydns)
+        if not entries:
+            continue
+        truepal = _frame_palette_from_entries(entries, pal or config.pal)
+        if not truepal:
+            truepal = list(config.pal)
+        upal = config.unique_palette(truepal) if hasattr(config, "unique_palette") \
+            else list(truepal)
+
+        # Align every indexed layer with the display palette for this frame,
+        # exactly as the ordinary ORA loader does.
+        for entry in entries:
+            if entry["image"].get_bytesize() == 1:
+                entry["image"].set_palette(upal)
+
+        stack = _ora_build_frame_stack(entries, config, upal, w, h)
+        canvas = stack.get("canvas")
+        frame_image = canvas.image if canvas is not None else None
+
+        is_pal_key = (index == 0) or (truepal != previous_palette)
+        previous_palette = truepal
+
+        try:
+            delay_ms = int(node.get("{%s}delay-ms" % pydns, "67"))
+        except (TypeError, ValueError):
+            delay_ms = 67
+        delay = max(1, int(round(delay_ms * 60.0 / 1000.0)))
+
+        frame = libs.animation.Frame(frame_image, delay=delay, pal=upal,
+                                     truepal=truepal, is_pal_key=is_pal_key,
+                                     layers=stack)
+        frame.loadpal = list(upal)
+        frames.append(frame)
+
+    if not frames:
+        raise Exception("OpenRaster animation contains no layers")
+
+    fps = 10
+    try:
+        fps = max(1, int(round(float(meta("fps", "10")))))
+    except (TypeError, ValueError):
+        fps = 10
+    current = 1
+    try:
+        current = int(meta("current-frame", "1"))
+    except (TypeError, ValueError):
+        current = 1
+    current = max(1, min(current, len(frames)))
+
+    anim = libs.animation.Animation()
+    anim.frame = frames
+    anim.num_frames = len(frames)
+    anim.curr_frame = current
+    anim.frame_rate = fps
+    # A "global" palette means every frame shares the same palette, i.e. only
+    # the first frame is a palette key.
+    anim.global_palette = (sum(1 for f in frames if f.is_pal_key) == 1)
+    config.anim = anim
+    anim.update_menu_state()
+
+    current_frame = frames[current - 1]
+    config.pal = list(current_frame.pal)
+    config.truepal = list(current_frame.truepal)
+    config.loadpal = list(current_frame.pal)
+    if hasattr(config, "backuppal"):
+        config.backuppal = list(current_frame.pal)
+
+    # Restore the current frame's full layer stack through the normal ORA
+    # pending-layer path, so initialize_surfaces() rebuilds it instead of
+    # replacing it with a single canvas.
+    config.pending_ora_layers = _pending_from_stack(current_frame.layers)
+
+    if iffinfo is not None:
+        if iffinfo["color_depth"] is not None:
+            config.color_depth = iffinfo["color_depth"]
+        elif hasattr(config, "guess_color_depth"):
+            config.color_depth = config.guess_color_depth(config.truepal)
+        if iffinfo["num_colors"] is not None:
+            config.NUM_COLORS = iffinfo["num_colors"]
+        if iffinfo["display_mode"] is not None:
+            config.display_mode = iffinfo["display_mode"]
+        if iffinfo["page"] is not None:
+            config.screen_width, config.screen_height = iffinfo["page"]
+        cranges = list(iffinfo["cranges"])
+        while len(cranges) < 6:
+            cranges.append(colorrange(0, 1, 0, 0))
+        config.cranges = cranges
+        config.ora_iffinfo_loaded = True
+    else:
+        config.ora_iffinfo_loaded = False
+
+    if merged is None:
+        merged = current_frame.layers.get_flattened(exclude=["R"])
+    merged.set_palette(current_frame.pal)
+    return merged
+
 def load_ora(filename, config):
     pydns = "https://github.com/mriale/pydpainter"
     merged = None
@@ -877,6 +1384,21 @@ def load_ora(filename, config):
         root = ET.fromstring(z.read("stack.xml"))
         w = int(root.get("w") or config.pixel_width)
         h = int(root.get("h") or config.pixel_height)
+        marker = root.get("{%s}animation" % pydns)
+        if marker is None:
+            # Older animation files may carry the marker on the root stack.
+            for child in list(root):
+                if _ora_localname(child.tag) == "stack" and \
+                   child.get("{%s}animation" % pydns):
+                    marker = child.get("{%s}animation" % pydns)
+                    break
+        if marker:
+            # Frames are constructed through the animation module's Frame
+            # class, so make sure it sees the same configuration object.
+            if libs.animation.config is None:
+                libs.animation.animation_set_config(config)
+            return _load_ora_animation(z, names, root, config, pydns,
+                                       iffinfo, merged, pal, w, h)
         for node in root.iter():
             if node.tag.rsplit("}", 1)[-1] != "layer":
                 continue
@@ -1081,7 +1603,7 @@ def load_pic(filename_in, config, status_func=None, is_anim=False, cmd_load=Fals
                 return config.pixel_canvas
         else:
             raise Exception("Load error")
-    elif not cmd_load and ((is_anim and not pictype in ["ANIM", "GIF"]) or (not is_anim and pictype == "ANIM")):
+    elif not cmd_load and ((is_anim and not pictype in ["ANIM", "GIF", "ORA"]) or (not is_anim and pictype == "ANIM")):
         raise Exception("Load error")
 
     while pictype != "NONE":
@@ -1984,6 +2506,8 @@ def save_anim(filename, config, status_func=None, overwrite=True, transparent_co
         save_iff_anim(filename, config, status_func=status_func, animbrush=True, transparent_color=transparent_color)
     elif len(filename) > 4 and filename[-4:].lower() == ".gif":
         save_gif_anim(filename, config, status_func=status_func, transparent_color=transparent_color)
+    elif len(filename) > 4 and filename[-4:].lower() == ".ora":
+        save_ora_animation(filename, config, status_func=status_func)
     else:
         raise Exception("Unrecognized anim format")
 
