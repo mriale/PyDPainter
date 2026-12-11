@@ -171,17 +171,17 @@ class ORAAnimationRoundTripTest(unittest.TestCase):
                     [node.get("visibility") for node in groups],
                     ["visible", "visible", "visible"])
 
-                # Layer visibility now mirrors the real PyDPainter state for
-                # every frame, and stays in sync with pyd:visible.
+                # Layer visibility mirrors the real PyDPainter state for every
+                # frame through the standard OpenRaster visibility attribute.
                 for node in groups:
                     for layer_node in node:
                         if localname(layer_node.tag) != "layer":
                             continue
-                        real = layer_node.get("{%s}visible" % PALETTE_NS)
-                        self.assertIsNotNone(real)
-                        self.assertEqual(
-                            layer_node.get("visibility"),
-                            "visible" if real == "1" else "hidden")
+                        self.assertIn(layer_node.get("visibility"),
+                                      ("visible", "hidden"))
+                        # pyd:visible is gone; visibility is the only source.
+                        self.assertIsNone(
+                            layer_node.get("{%s}visible" % PALETTE_NS))
 
                 # Frame 3's ink layer was hidden in PyDPainter and must stay
                 # hidden in the ORA file.
@@ -189,7 +189,6 @@ class ORAAnimationRoundTripTest(unittest.TestCase):
                 ink = [node for node in frame3
                        if localname(node.tag) == "layer" and
                        node.get("name") == "ink"][0]
-                self.assertEqual(ink.get("{%s}visible" % PALETTE_NS), "0")
                 self.assertEqual(ink.get("visibility"), "hidden")
 
     def test_reference_layers_stay_truecolor(self):

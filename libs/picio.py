@@ -903,7 +903,6 @@ def save_ora_animation(filename, config, status_func=None):
                     "opacity": f"{getattr(layer, 'opacity', 255) / 255.0:.4f}",
                     "{%s}kind" % pydns: getattr(layer, "kind", "user"),
                     "{%s}indicator" % pydns: getattr(layer, "indicator", ""),
-                    "{%s}visible" % pydns: "1" if visible else "0",
                 }
                 ET.SubElement(group, "layer", attrs)
 
@@ -1086,11 +1085,7 @@ def _decode_ora_frame_entries(z, names, node, pydns):
                 img.set_palette(palette)
             else:
                 img = _surface_from_png(data, None, index_aligned=False)
-        visible_attr = child.get("{%s}visible" % pydns)
-        if visible_attr is not None:
-            visible = visible_attr not in ("0", "false", "False")
-        else:
-            visible = child.get("visibility", "visible") != "hidden"
+        visible = child.get("visibility", "visible") != "hidden"
         try:
             opacity = int(round(float(child.get("opacity", "1.0")) * 255))
         except (TypeError, ValueError):
