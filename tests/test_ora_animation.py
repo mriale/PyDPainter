@@ -165,33 +165,32 @@ class ORAAnimationRoundTripTest(unittest.TestCase):
                 self.assertEqual(
                     [int(node.get("{%s}frame" % PALETTE_NS)) for node in groups],
                     [3, 2, 1])
+                # Every frame group stays visible so GIMP renders all frames
+                # in its animation preview instead of blanking the others.
                 self.assertEqual(
                     [node.get("visibility") for node in groups],
-                    ["hidden", "visible", "hidden"])
+                    ["visible", "visible", "visible"])
 
-                # Non-current frames hide every layer from generic viewers,
-                # while the real visibility is kept in pyd:visible.
+                # Layer visibility now mirrors the real PyDPainter state for
+                # every frame, and stays in sync with pyd:visible.
                 for node in groups:
-                    frame_no = int(node.get("{%s}frame" % PALETTE_NS))
                     for layer_node in node:
                         if localname(layer_node.tag) != "layer":
                             continue
-                        if frame_no == 2:
-                            self.assertEqual(layer_node.get("visibility"),
-                                             "visible")
-                        else:
-                            self.assertEqual(layer_node.get("visibility"),
-                                             "hidden")
-                        self.assertIsNotNone(
-                            layer_node.get("{%s}visible" % PALETTE_NS))
+                        real = layer_node.get("{%s}visible" % PALETTE_NS)
+                        self.assertIsNotNone(real)
+                        self.assertEqual(
+                            layer_node.get("visibility"),
+                            "visible" if real == "1" else "hidden")
 
-                # Frame 3's ink layer was hidden; that must survive the round
-                # trip even though generic visibility is forced to hidden.
+                # Frame 3's ink layer was hidden in PyDPainter and must stay
+                # hidden in the ORA file.
                 frame3 = groups[0]
                 ink = [node for node in frame3
                        if localname(node.tag) == "layer" and
                        node.get("name") == "ink"][0]
                 self.assertEqual(ink.get("{%s}visible" % PALETTE_NS), "0")
+                self.assertEqual(ink.get("visibility"), "hidden")
 
     def test_reference_layers_stay_truecolor(self):
         cfg = AnimationConfig()

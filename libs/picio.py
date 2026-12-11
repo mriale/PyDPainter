@@ -792,9 +792,10 @@ def save_ora_animation(filename, config, status_func=None):
 
     Each frame is an isolated nested <stack> containing that frame's layers.
     Frame 1 is written last (the bottom of the root stack) to match GIMP's
-    animation convention, and only the current frame's layers are marked
-    visible so ordinary ORA viewers show one coherent image.  PyDPainter
-    specific animation metadata is stored in namespaced attributes.
+    animation convention.  Every frame group and layer keeps its real
+    visibility so GIMP renders each frame while building the animation
+    preview; PyDPainter specific animation metadata is stored in namespaced
+    attributes.
     """
     pydns = "https://github.com/mriale/pydpainter"
     ET.register_namespace("pyd", pydns)
@@ -872,9 +873,11 @@ def save_ora_animation(filename, config, status_func=None):
                 delay = 4.0
             delay_ms = max(1, int(round(1000.0 * delay / 60.0)))
 
+            # Keep every frame group visible: GIMP turns these groups into
+            # animation frames, and a hidden group becomes a blank frame.
             group = ET.SubElement(root_stack, "stack", {
                 "name": f"Frame {frame_index + 1}",
-                "visibility": "visible" if is_current else "hidden",
+                "visibility": "visible",
                 "{%s}frame" % pydns: str(frame_index + 1),
                 "{%s}delay-ms" % pydns: str(delay_ms),
             })
@@ -894,9 +897,9 @@ def save_ora_animation(filename, config, status_func=None):
                     "name": name,
                     "src": src,
                     "x": "0", "y": "0",
-                    # Only the current frame is shown by generic ORA viewers.
-                    # The real per-layer visibility is kept in pyd:visible.
-                    "visibility": "visible" if (is_current and visible) else "hidden",
+                    # Use the layer's real visibility for every frame.  Hiding
+                    # non-current frames made GIMP preview blank frames.
+                    "visibility": "visible" if visible else "hidden",
                     "opacity": f"{getattr(layer, 'opacity', 255) / 255.0:.4f}",
                     "{%s}kind" % pydns: getattr(layer, "kind", "user"),
                     "{%s}indicator" % pydns: getattr(layer, "indicator", ""),
