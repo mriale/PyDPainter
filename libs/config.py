@@ -436,6 +436,50 @@ class pydpainter:
             if layer is not None:
                 layer.visible = visible
 
+    def sync_layer_visibility_undo(self, name, visible):
+        """Rewrite visibility in existing undo entries after a toggle.
+
+        Toggling a layer's visibility is not an undoable action, so it does not
+        add a new undo entry.  Older entries still remember the previous
+        visibility though; update them so undoing or redoing some other action
+        does not unexpectedly flip the layer back.
+        """
+        def update_meta(meta):
+            if not meta:
+                return meta
+            updated = []
+            for entry in meta:
+                if isinstance(entry, (tuple, list)) and entry[0] == name:
+                    entry = (entry[0], entry[1], visible) + tuple(entry[3:])
+                updated.append(entry)
+            return updated
+
+        def update_stack(stack):
+            if stack is None or not stack.has_key(name):
+                return
+            stack.get(name).visible = visible
+
+        def update_snapshot(snapshot):
+            if snapshot is None:
+                return
+            if isinstance(snapshot, dict):
+                update_stack(snapshot.get("live"))
+                for frame_stack in snapshot.get("frames") or []:
+                    update_stack(frame_stack)
+            else:
+                update_stack(snapshot)
+
+        for index, meta in enumerate(self.undo_meta):
+            if isinstance(meta, dict):
+                meta["live"] = update_meta(meta.get("live"))
+                meta["frames"] = [update_meta(frame_meta)
+                                  for frame_meta in meta.get("frames") or []]
+            else:
+                self.undo_meta[index] = update_meta(meta)
+
+        for snapshot in self.undo_stack:
+            update_snapshot(snapshot)
+
     def set_layer_opacity(self, name, opacity):
         """Set the same layer opacity in every animation frame."""
         for st in self.layer_stacks():

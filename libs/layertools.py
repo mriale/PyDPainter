@@ -143,15 +143,21 @@ class DoVisible(LayerToolAction):
         gadget_num = int(self.gadget.id[7:])
         layer_name = config.layers.get_priority_name(gadget_num)
         if gadget_num == 10:
-            config.stencil.enable = not config.stencil.enable
-            config.set_layer_visible("fg", config.stencil.enable)
+            layer_name = "fg"
+            visible = not config.stencil.enable
+            config.stencil.enable = visible
+            config.set_layer_visible(layer_name, visible)
         elif layer_name is not None:
             layer = config.layers.get(layer_name)
             # Visibility belongs to the layer, not to one animation frame.
-            config.set_layer_visible(layer_name, not layer.visible)
+            visible = not layer.visible
+            config.set_layer_visible(layer_name, visible)
         else:
             return
-        self.store_undo()
+        # Visibility is not an undoable action, so update the history in place
+        # instead of adding a new undo entry.
+        config.sync_layer_visibility_undo(layer_name, visible)
+        config.modified_count += 1
 
 class DoLayer(LayerToolAction):
     """
