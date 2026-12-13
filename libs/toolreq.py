@@ -1112,6 +1112,7 @@ Size:   ____~ ____~
 Offset: ____~ ____~
 [Visual][From Brush][Iso]
 
+Snap:    [Off~On]
 Visible: [Off~On]
 Style:   [Dotted~Solid]
 Color:   ##########
@@ -1133,8 +1134,10 @@ Alpha:   ----------
     isog.value = 1 if config.grid_iso else 0
     isog.state = 0
     isog.need_redraw = True
-    offg = req.find_gadget("Off")
-    ong = req.find_gadget("On")
+    snapoffg = req.find_gadget("Snap:", 1)
+    snapong = req.find_gadget("Snap:", 2)
+    offg = req.find_gadget("Visible:", 1)
+    ong = req.find_gadget("Visible:", 2)
     dottedg = req.find_gadget("Dotted")
     solidg = req.find_gadget("Solid")
     colorg = req.find_gadget("#")
@@ -1153,6 +1156,8 @@ Alpha:   ----------
     alphag.value = config.grid_alpha
 
     #set initial button states
+    snapong.state = 1 if config.grid_on else 0
+    snapoffg.state = 0 if config.grid_on else 1
     ong.state = 1 if config.grid_visible else 0
     offg.state = 0 if config.grid_visible else 1
     dottedg.state = 1 if config.grid_style == GRID_DOTTED else 0
@@ -1197,6 +1202,8 @@ Alpha:   ----------
                 elif ge.gadget.label == "Cancel":
                     running = 0
                     cancelled = True
+                elif ge.gadget in [snapong, snapoffg]:
+                    config.grid_on = (ge.gadget == snapong)
                 elif ge.gadget in [ong, offg]:
                     config.grid_visible = (ge.gadget == ong)
                 elif ge.gadget in [dottedg, solidg]:
@@ -1233,6 +1240,11 @@ Alpha:   ----------
             #update radio button states - only re-assert the selected one so
             #that a button click between MOUSEBUTTONDOWN and MOUSEBUTTONUP is
             #not interrupted
+            if config.grid_on:
+                snapong.state = 1
+            else:
+                snapoffg.state = 1
+
             if config.grid_visible:
                 ong.state = 1
             else:
@@ -1253,6 +1265,11 @@ Alpha:   ----------
         (config.grid_size, config.grid_offset, config.grid_visible,
          config.grid_style, config.grid_color, config.grid_alpha,
          config.grid_on, config.grid_iso) = grid_backup
+    else:
+        #keep the grid tool button in sync with the Snap setting
+        gridg = config.toolbar.tool_id("grid")
+        if (gridg.state != 0) != config.grid_on:
+            config.toolbar.click(gridg, MOUSEBUTTONDOWN)
 
     config.recompose()
 

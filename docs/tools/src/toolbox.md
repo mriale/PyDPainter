@@ -416,6 +416,10 @@ This takes the current brush size and copies it to the grid size. It's very conv
 ### Iso
 Turn on **Iso** for an isometric grid. The effective X spacing is twice the **Size X** value, so every second row is shifted by **Size X** (half of that spacing). The visible grid is drawn as diamond-shaped cells with diagonal and vertical lines. Equal X and Y values give square-looking diamonds; use **Size X** twice **Size Y** for classic 2:1 isometric pixel art. Snapping follows the staggered rows as well.
 
+### Snap
+
+Turns grid snapping on or off without closing the requestor. This is the same setting as selecting or deselecting the Grid tool, so the Snap option and the Grid button always reflect the same state.
+
 ### Visible Grid
 V. 2.3.0 introduces a <red>*new*</red> visible grid that is independent of the project and the selected legacy graphics capabilities. You can choose and try the **Color**, **Style** – Dotted or Solid – and even the transparency ,**Alpha**, of this visible grid lines. This Visible Grid is not part of the graphic project and will *not* be saved.
 
