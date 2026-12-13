@@ -711,11 +711,18 @@ class DoRect(ToolDragAction):
     Rectangle tool
     """
     def selected(self, attrs):
-        if attrs["subtool"] and attrs["rightclick"]:
-            fill_req(config.pixel_req_canvas)
-        else:
-            config.enable_constrain = False
-            super().selected(attrs)
+        config.brush.pen_down = False
+        if attrs["rightclick"]:
+            if attrs["subtool"]:
+                accepted = fill_req(config.pixel_req_canvas)
+            else:
+                accepted = spacing_req(config.pixel_req_canvas)
+            if accepted:
+                config.toolbar.click(self.gadget, MOUSEBUTTONDOWN,
+                                     subtool=attrs["subtool"])
+            return
+        config.enable_constrain = False
+        super().selected(attrs)
 
     def deselected(self, attrs):
         config.enable_constrain = True
@@ -755,10 +762,17 @@ class DoCircle(ToolDragAction):
     Circle tool
     """
     def selected(self, attrs):
-        if attrs["subtool"] and attrs["rightclick"]:
-            fill_req(config.pixel_req_canvas)
-        else:
-            super().selected(attrs)
+        config.brush.pen_down = False
+        if attrs["rightclick"]:
+            if attrs["subtool"]:
+                accepted = fill_req(config.pixel_req_canvas)
+            else:
+                accepted = spacing_req(config.pixel_req_canvas)
+            if accepted:
+                config.toolbar.click(self.gadget, MOUSEBUTTONDOWN,
+                                     subtool=attrs["subtool"])
+            return
+        super().selected(attrs)
 
     def drawbefore(self, coords):
         mouseX, mouseY = coords
@@ -822,10 +836,14 @@ class DoEllipse(ToolDragAction):
     ST_ROTATE = 2
     def selected(self, attrs):
         config.brush.pen_down = False
-        if attrs["subtool"] and attrs["rightclick"]:
-            fill_req(config.pixel_req_canvas)
-        elif attrs["rightclick"]:
-            spacing_req(config.pixel_req_canvas)
+        if attrs["rightclick"]:
+            if attrs["subtool"]:
+                accepted = fill_req(config.pixel_req_canvas)
+            else:
+                accepted = spacing_req(config.pixel_req_canvas)
+            if accepted:
+                config.toolbar.click(self.gadget, MOUSEBUTTONDOWN,
+                                     subtool=attrs["subtool"])
         else:
             super().selected(attrs)
         self.p1 = config.get_mouse_pixel_pos()
@@ -1051,9 +1069,12 @@ class DoPoly(ToolSingleAction):
         config.brush.pen_down = False
         if attrs["rightclick"]:
             if attrs["subtool"]:
-                fill_req(config.pixel_req_canvas)
+                accepted = fill_req(config.pixel_req_canvas)
             else:
-                spacing_req(config.pixel_req_canvas)
+                accepted = spacing_req(config.pixel_req_canvas)
+            if accepted:
+                config.toolbar.click(self.gadget, MOUSEBUTTONDOWN,
+                                     subtool=attrs["subtool"])
             return
 
         config.tool_selected = self.id

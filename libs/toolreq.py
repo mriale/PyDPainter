@@ -1845,6 +1845,7 @@ Rotate\xB0_____~ _____~
     config.recompose()
 
     running = 1
+    accepted = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
@@ -1868,6 +1869,7 @@ Rotate\xB0_____~ _____~
                     config.primprops.rotate_to = int(rot1_valueg.value)
                     config.primprops.size_from = int(size0_valueg.value)
                     config.primprops.size_to = int(size1_valueg.value)
+                    accepted = True
                     running = 0
                 elif ge.gadget.label == "Reset":
                     new_primprops = PrimProps()
@@ -1949,7 +1951,7 @@ Rotate\xB0_____~ _____~
     config.pixel_req_rect = None
     config.recompose()
 
-    return
+    return accepted
 
 
 class FillGadget(Gadget):
@@ -2349,6 +2351,7 @@ Dither:--------------00^^
         dithersampleg.need_redraw = True
 
     running = 1
+    accepted = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
@@ -2366,6 +2369,7 @@ Dither:--------------00^^
                     config.fillmode.xy = dithersampleg.fillmode_xy
                     config.menubar.indicators["fillmode"] = draw_fill_indicator
                     draw_fill_indicator(None)
+                    accepted = True
                     running = 0
                 elif ge.gadget.label == "Cancel":
                     running = 0
@@ -2441,5 +2445,5 @@ Dither:--------------00^^
     config.pixel_req_rect = None
     config.recompose()
 
-    return
+    return accepted
 
