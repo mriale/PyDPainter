@@ -439,7 +439,7 @@ The Symmetry tool helps you paint symmetrical patterns around a
 central point or based on a tiling scheme. Symmetry works with **all tools**
 except Text and Brush Selector.
 
-There are two symmetry modes : **[Point](#point-symmetry)** and **[Tile](#tile-symmetry)**. Click the symmetry tool with the right mouse button to set parameters for each of the mode.  
+There are two symmetry modes : **[Point](#point-symmetry)** and **[Tile](#tile-symmetry)**. Click the symmetry tool with the right mouse button to set parameters for each of the mode. Both requestors include a **Symmetry: Off/On** option that enables or disables symmetry without closing the requestor.
 
 ### Point Symmetry
 

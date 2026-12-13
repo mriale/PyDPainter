@@ -1276,43 +1276,52 @@ Alpha:   ----------
     return
 
 def symmetry_tile_req(screen):
+    #keep this requestor the same size as the Point one
     req = str2req("Symmetry", """
 [Point ][ Tile ]
 
+Tile Size:
 Width:   ____
 Height:  ____
+
+Symmetry:[Off~On]
 [Cancel][OK]
 """, "", mouse_pixel_mapper=config.get_mouse_pixel_pos, font=config.font)
     req.center(screen)
     config.pixel_req_rect = req.get_screen_rect()
 
-    pointg = req.gadget_id("0_0")
-    tileg = req.gadget_id("8_0")
+    #the mode button labels include padding spaces
+    pointg = req.find_gadget("Point ")
+    tileg = req.find_gadget(" Tile ")
 
-    cyclicg = req.gadget_id("0_1")
-    mirrorg = req.gadget_id("8_1")
+    widthl = req.find_gadget("Width:")
+    widthg = req.find_gadget("Width:", 1)
 
-    widthl = req.gadget_id("0_2")
-    widthg = req.gadget_id("9_2")
+    heightl = req.find_gadget("Height:")
+    heightg = req.find_gadget("Height:", 1)
 
-    heightl = req.gadget_id("0_3")
-    heightg = req.gadget_id("9_3")
+    symmoffg = req.find_gadget("Symmetry:", 1)
+    symmong = req.find_gadget("Symmetry:", 2)
 
     widthg.value = str(config.symm_width)
     widthg.numonly = True
     heightg.value = str(config.symm_height)
     heightg.numonly = True
     tileg.state = 1
+    symmong.state = 1 if config.symm_on else 0
+    symmoffg.state = 0 if config.symm_on else 1
     req.draw(screen)
     config.recompose()
 
     running = 1
+    cancelled = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
 
         if event.type == KEYDOWN and event.key == K_ESCAPE:
-            running = 0 
+            running = 0
+            cancelled = True
 
         for ge in gevents:
             if ge.gadget.type == Gadget.TYPE_BOOL:
@@ -1320,19 +1329,25 @@ Height:  ____
                     config.symm_mode = 1
                     config.symm_width = int(widthg.value)
                     config.symm_height = int(heightg.value)
-                    if not config.symm_on:
-                        config.toolbar.click(config.toolbar.tool_id("symm"), MOUSEBUTTONDOWN)
-                    running = 0 
+                    running = 0
                 elif ge.gadget.label == "Cancel":
-                    running = 0 
+                    running = 0
+                    cancelled = True
+                elif ge.gadget in [symmong, symmoffg]:
+                    config.symm_on = (ge.gadget == symmong)
                 elif ge.gadget == pointg:
                     return 0
 
         tileg.state = 1
+        if config.symm_on:
+            symmong.state = 1
+        else:
+            symmoffg.state = 1
+
         if not config.xevent.peek((KEYDOWN, KEYUP, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE)):
             req.draw(screen)
             config.recompose()
-    return -1
+    return -2 if cancelled else -1
 
 def symmetry_point_req(screen):
     req = str2req("Symmetry", """
@@ -1342,27 +1357,32 @@ Order:   ___
 X:_____  Y:_____
 [Center] [Center]
      [Place]
+Symmetry:[Off~On]
 [Cancel][OK]
 """, "", mouse_pixel_mapper=config.get_mouse_pixel_pos, font=config.font)
     req.center(screen)
     config.pixel_req_rect = req.get_screen_rect()
 
-    pointg = req.gadget_id("0_0")
-    tileg = req.gadget_id("8_0")
+    #the mode button labels include padding spaces
+    pointg = req.find_gadget("Point ")
+    tileg = req.find_gadget(" Tile ")
 
-    cyclicg = req.gadget_id("0_1")
-    mirrorg = req.gadget_id("8_1")
+    cyclicg = req.find_gadget("Cyclic")
+    mirrorg = req.find_gadget("Mirror")
 
-    orderl = req.gadget_id("0_2")
-    orderg = req.gadget_id("9_2")
+    orderl = req.find_gadget("Order:")
+    orderg = req.find_gadget("Order:", 1)
 
-    centerxvalg = req.gadget_id("2_3")
-    centeryvalg = req.gadget_id("11_3")
+    centerxvalg = req.find_gadget("X:", 1)
+    centeryvalg = req.find_gadget("Y:", 1)
 
-    centerxg = req.gadget_id("0_4")
-    centeryg = req.gadget_id("9_4")
+    centerxg = req.find_gadget("Center")
+    centeryg = req.find_gadget("Center", 1)
 
-    placeg = req.gadget_id("5_5")
+    placeg = req.find_gadget("Place")
+
+    symmoffg = req.find_gadget("Symmetry:", 1)
+    symmong = req.find_gadget("Symmetry:", 2)
 
     orderg.value = str(config.symm_num)
     orderg.numonly = True
@@ -1376,6 +1396,8 @@ X:_____  Y:_____
         cyclicg.state = 1
     elif config.symm_type == 1:
         mirrorg.state = 1
+    symmong.state = 1 if config.symm_on else 0
+    symmoffg.state = 0 if config.symm_on else 1
 
     symm_center = list(config.symm_center)
 
@@ -1383,12 +1405,14 @@ X:_____  Y:_____
     config.recompose()
 
     running = 1
+    cancelled = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
 
         if event.type == KEYDOWN and event.key == K_ESCAPE:
-            running = 0 
+            running = 0
+            cancelled = True
 
         for ge in gevents:
             if ge.gadget.type == Gadget.TYPE_BOOL:
@@ -1396,11 +1420,12 @@ X:_____  Y:_____
                     config.symm_mode = 0
                     config.symm_num = int(orderg.value)
                     config.symm_center = [config.xpos_undisplay(int(centerxvalg.value)), config.ypos_undisplay(int(centeryvalg.value))]
-                    if not config.symm_on:
-                        config.toolbar.click(config.toolbar.tool_id("symm"), MOUSEBUTTONDOWN)
-                    running = 0 
+                    running = 0
                 elif ge.gadget.label == "Cancel":
-                    running = 0 
+                    running = 0
+                    cancelled = True
+                elif ge.gadget in [symmong, symmoffg]:
+                    config.symm_on = (ge.gadget == symmong)
                 elif ge.gadget == tileg:
                     return 1
                 elif ge.gadget == cyclicg:
@@ -1431,22 +1456,41 @@ X:_____  Y:_____
         elif config.symm_type == 1:
             mirrorg.state = 1
 
+        if config.symm_on:
+            symmong.state = 1
+        else:
+            symmoffg.state = 1
+
         if not config.xevent.peek((KEYDOWN, KEYUP, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE)):
             req.draw(screen)
             config.recompose()
-    return -1
+    return -2 if cancelled else -1
 
 
 def symmetry_req(screen):
+    symm_on_backup = config.symm_on
     symm_mode = config.symm_mode
+    result = -1
 
     while symm_mode >= 0:
         if symm_mode == 0:
-            symm_mode = symmetry_point_req(screen)
+            result = symmetry_point_req(screen)
         elif symm_mode == 1:
-            symm_mode = symmetry_tile_req(screen)
+            result = symmetry_tile_req(screen)
+        symm_mode = result
 
     config.pixel_req_rect = None
+
+    if result == -2:
+        #restore the symmetry setting from before the requestor was opened
+        config.symm_on = symm_on_backup
+    else:
+        #keep the symmetry tool button in sync with the On/Off setting
+        symmg = config.toolbar.tool_id("symm")
+        if (symmg.state != 0) != config.symm_on:
+            config.toolbar.click(symmg, MOUSEBUTTONDOWN)
+
+    config.recompose()
 
 class EaseGadget(Gadget):
     def __init__(self, type, label, rect, value=None, minvalue=None, maxvalue=None, id=None):
