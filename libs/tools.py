@@ -1901,11 +1901,12 @@ class DoMagnify(ToolAction):
         config.zoom.box_on = False
 
     def move(self, coords):
-        x,y = coords
-        w = 100*config.aspectX // config.zoom.factor
-        h = 100*config.aspectY // config.zoom.factor
         config.clear_pixel_draw_canvas()
-        drawrect(config.pixel_canvas, config.color, (x-w,y-h), (x+w,y+h), xormode=True, handlesymm=False)
+        zx0, zy0, zoom_width, zoom_height = config.zoom.calc_view(coords)["pixel_rect"]
+        if zoom_width <= 0 or zoom_height <= 0:
+            return
+        drawrect(config.pixel_canvas, config.color, (zx0,zy0),
+                 (zx0+zoom_width-1, zy0+zoom_height-1), xormode=True, handlesymm=False)
 
     def drag(self, coords, buttons):
         self.move(coords)

@@ -1743,7 +1743,10 @@ class pydpainter:
         elif self.constrain_y >= 0:
             mouseY = self.constrain_y
 
-        if self.grid_on and self.pixel_req_rect == None and not ignore_grid:
+        # The magnifier preview rectangle must follow the mouse exactly, so
+        # don't snap it to the grid while it is being placed.
+        if self.grid_on and self.pixel_req_rect == None and not ignore_grid \
+           and not self.zoom.box_on:
             mouseX, mouseY = grid_snap_point(mouseX, mouseY)
 
         return((mouseX, mouseY))
@@ -1787,10 +1790,6 @@ class pydpainter:
             pygame.display.set_caption(config.window_title)
 
     def recompose(self):
-        scaleX = config.fontx // 8
-        scaleY = config.fonty // 12
-
-
         self.calc_tool_visibility_state()
 
         if self.cycling:
@@ -1825,69 +1824,17 @@ class pydpainter:
         screen_rgb = None
         if self.zoom.on:
             screen_rgb = pygame.Surface((self.screen_width, self.screen_height),0)
-            w = self.screen_width // 3
-            zxc,zyc = self.zoom.center
-            zoom_width = w*2 // self.zoom.factor
-            zoom_height = self.screen_height // self.zoom.factor
-
-            menu_bar_height = 0
-            atbh = 0
-            if self.toolbar.visible:
-                zoom_width -= self.toolbar.rect[2] // self.zoom.factor
-            if self.menubar.visible:
-                zoom_height -= self.menubar.rect[3] // self.zoom.factor
-                menu_bar_height = self.menubar.rect[3]
-            if self.animtoolbar.visible and self.anim.num_frames > 1:
-                atbh = self.animtoolbar.rect[3] + 3*scaleY
-                zoom_height -= int(math.ceil(atbh / self.zoom.factor))
-
-            # The layer panel overlaps the left (unzoomed) half of the view.
-            # Allow that half to scroll far enough left that the page's left
-            # edge appears to the right of the panel instead of under it.
-            panel_rect = config.layout.get_rect("layertoolbar")
-            left_inset = panel_rect[0] + panel_rect[2]
-
-            self.zoom.xoffset = zxc - (w//2)
-            self.zoom.yoffset = zyc - ((self.screen_height-menu_bar_height) // 2)
-
-            if self.zoom.xoffset < -left_inset:
-                self.zoom.xoffset = -left_inset
-            if self.zoom.xoffset > self.pixel_width - w + 6:
-                self.zoom.xoffset = self.pixel_width - w + 6
-
-            if self.zoom.yoffset < -menu_bar_height:
-                self.zoom.yoffset = -menu_bar_height
-            elif self.zoom.yoffset > self.pixel_height - self.screen_height + atbh:
-                self.zoom.yoffset = self.pixel_height - self.screen_height + atbh
-
-            zx0 = zxc-(zoom_width//2)
-            zy0 = zyc-(zoom_height//2)
-
-            if zx0+zoom_width > self.pixel_width:
-                zx0 = self.pixel_width - zoom_width
-            # At low zoom factors the magnified region is wide enough that
-            # its centre cannot otherwise scroll the unzoomed half past the
-            # page edge.  Let it show a small grey margin so both halves can
-            # reach the left edge of the page.
-            zx0_min = min(0, -left_inset + (w//2) - (zoom_width//2))
-            if zx0 < zx0_min:
-                zx0 = zx0_min
-
-            if zy0+zoom_height > self.pixel_height:
-                zy0 = self.pixel_height - zoom_height
-            if zy0 < 0:
-                zy0 = 0
-
-            #Fix zoom center to be back in range
-            zxc = zx0+(zoom_width//2)
-            zyc = zy0+(zoom_height//2)
-            self.zoom.center = (zxc,zyc)
-
-            self.zoom.pixel_rect = (zx0,zy0, zoom_width,zoom_height)
-
-            self.zoom.left_rect = (0,menu_bar_height, w,self.screen_height)
-            self.zoom.border_rect = (w-6,0,6,self.screen_height)
-            self.zoom.right_rect = (w,menu_bar_height, zoom_width*self.zoom.factor,zoom_height*self.zoom.factor)
+            view = self.zoom.calc_view(self.zoom.center)
+            self.zoom.center = view["center"]
+            self.zoom.xoffset = view["xoffset"]
+            self.zoom.yoffset = view["yoffset"]
+            self.zoom.pixel_rect = view["pixel_rect"]
+            self.zoom.left_rect = view["left_rect"]
+            self.zoom.border_rect = view["border_rect"]
+            self.zoom.right_rect = view["right_rect"]
+            w = view["w"]
+            menu_bar_height = view["menu_bar_height"]
+            zx0,zy0, zoom_width,zoom_height = self.zoom.pixel_rect
             zxsize = min(zx0+zoom_width, self.pixel_width)*self.zoom.factor
             zysize = min(zy0+zoom_height, self.pixel_height)*self.zoom.factor
 
