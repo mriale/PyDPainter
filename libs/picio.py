@@ -22,6 +22,7 @@ import libs.animation
 from libs.layer import Layer, LayerStack
 from libs.gifparser import *
 from libs.gifwriter import *
+from libs.gifimport import import_gif_frames, make_indexed_surface
 from libs.pngwriter import surface_png_bytes, save_indexed_png
 from libs.pngreader import decode_indexed_png
 
@@ -1571,6 +1572,9 @@ def load_pic(filename_in, config, status_func=None, is_anim=False, cmd_load=Fals
     firstframe = -1
     maxframe = -1
     global_palette = None
+    # GIF import already produces the final exact/quantized palettes.  Do not
+    # re-quantize them to an Amiga color depth afterwards.
+    exact_palette_loaded = False
     pictype = pic_type(filename)
     if import_frames:
         if len(seq_matches) == 1 and import_frames and pictype != "NONE":
@@ -1616,103 +1620,86 @@ def load_pic(filename_in, config, status_func=None, is_anim=False, cmd_load=Fals
             config.pal = config.quantize_palette(config.pal, config.color_depth)
             pic.set_palette(config.pal)
         elif pictype == "GIF":
-            num_CMAP = 0
-            gif_status_func = status_func
-            if import_frames:
+            if status_func is None:
                 gif_status_func = None
-                if status_func != None:
-                    status_func(frameno / maxframe)
-            gif = GIFParser(filename, status_func=gif_status_func)
-            w = gif.header["width"]
-            h = gif.header["height"]
-            pic = pygame.Surface((w,h), 0, depth=8)
-            if gif.frames[0]["local_palette"] != None:
-                pal = gif.frames[0]["local_palette"]
+                import_status_func = None
+            elif import_frames:
+                # Importing a numbered sequence: spread progress across all
+                # files instead of restarting for every file.
+                file_count = max(1, maxframe - firstframe + 1)
+                status_func((frameno - firstframe) / file_count)
+
+                def import_status_func(percent):
+                    status_func(((frameno - firstframe) + percent) /
+                                file_count)
+                gif_status_func = None
             else:
-                pal = gif.global_palette
-            config.color_depth = config.guess_color_depth(pal)
-            pal = config.quantize_palette(pal, config.color_depth)
-            upal = config.unique_palette(pal)
-            config.pal = list(upal)
-            config.loadpal = list(upal)
-            config.truepal = list(pal)
-            pic.set_palette(config.pal)
-            surf_array = pygame.surfarray.pixels2d(pic)
-            surf_array[:] = gif.frames[0]["image_data"][:]
-            surf_array = None
-            if len(gif.frames) > 1:
-                config.anim.frame = [Frame(pic, delay=int(round(gif.frames[0]["delay_time"]*60/100)), pal=config.pal, is_pal_key=True)]
-            for i in range(1,len(gif.frames)):
-                dx = gif.frames[i]["image_left_position"]
-                dy = gif.frames[i]["image_top_position"]
-                dw = gif.frames[i]["image_width"]
-                dh = gif.frames[i]["image_height"]
-                dm = gif.frames[i]["disposal_method"]
-                is_trans = gif.frames[i]["transparency"]
-                trans_color = gif.frames[i]["transparent_color_index"]
+                # Parsing is quick; leave most of the bar for compositing and
+                # color reduction so it does not stall at 100%.
+                def gif_status_func(percent):
+                    status_func(percent * 0.15)
 
-                diffpic = pygame.Surface((dw,dh), 0, depth=8)
-                if gif.frames[i]["local_palette"] != None:
-                    pal = gif.frames[i]["local_palette"]
-                    num_CMAP += 1
-                else:
-                    pal = gif.global_palette
-                diffpic.set_palette(pal)
-                surf_array = pygame.surfarray.pixels2d(diffpic)
-                surf_array[:] = gif.frames[i]["image_data"][:]
-                surf_array = None
+                def import_status_func(percent):
+                    status_func(0.15 + percent * 0.85)
+            gif = GIFParser(filename, status_func=gif_status_func)
+            frame_data, anim_global_palette, brush_bgcolor = \
+                import_gif_frames(gif, is_brush=is_brush,
+                                  status_func=import_status_func)
 
-                if dm in [0,1]:
-                    # Overlay previous frame
-                    framepic = pygame.Surface((w,h), 0, depth=8)
-                    framepic.set_palette(pal)
-                    framepic.blit(config.anim.frame[i-1].image, (0,0))
-                    if is_trans:
-                        diffpic.set_colorkey(trans_color)
-                    framepic.blit(diffpic, (dx,dy))
-                elif dm == 2:
-                    # Set to BG color
-                    framepic = pygame.Surface((w,h), 0, depth=8)
-                    framepic.set_palette(pal)
-                    framepic.fill(gif.header["background_color_index"])
-                    if is_trans:
-                        diffpic.set_colorkey(trans_color)
-                    framepic.blit(diffpic, (dx,dy))
-                elif dm == 3:
-                    # Overlay first frame
-                    framepic = pygame.Surface((w,h), 0, depth=8)
-                    framepic.set_palette(pal)
-                    framepic.blit(config.anim.frame[0].image, (0,0))
-                    if is_trans:
-                        diffpic.set_colorkey(trans_color)
-                    framepic.blit(diffpic, (dx,dy))
+            frames = []
+            for i, data in enumerate(frame_data):
+                truepal = [tuple(int(value) for value in color)
+                           for color in data["palette"]]
+                if brush_bgcolor is not None:
+                    # A brush may legitimately have the same RGB value both
+                    # as visible color and as its transparent color, so keep
+                    # the palette entries exactly as generated.
+                    displaypal = list(truepal)
                 else:
-                    # Don't overlay previous frame
-                    framepic = diffpic
-                delay = int(round(gif.frames[i]["delay_time"]*60/100))
-                upal = config.unique_palette(pal)
-                is_pal_key = False
-                pal1 = pal
-                if gif.frames[i-1]["local_palette"] != None:
-                    pal0 = gif.frames[i-1]["local_palette"]
-                else:
-                    pal0 = gif.global_palette
-                if pal0 != pal1:
-                    is_pal_key = True
-                config.anim.frame.append(Frame(framepic, delay=delay, pal=upal, truepal=pal, is_pal_key=is_pal_key))
-            if len(gif.frames) > 1:
-                config.anim.curr_frame = 1
-                config.anim.num_frames = len(gif.frames)
-                config.anim.global_palette = (num_CMAP <= 1)
+                    displaypal = config.unique_palette(truepal)
+                image = make_indexed_surface(data["indices"], displaypal)
+                delay = int(round(
+                    gif.frames[i].get("delay_time", 0) * 60 / 100))
+                frame = libs.animation.Frame(
+                    image, delay=delay, pal=displaypal,
+                    truepal=truepal, is_pal_key=data["is_pal_key"])
+                frame.loadpal = list(displaypal)
+                frames.append(frame)
+
+            config.anim.frame = frames
+            config.anim.curr_frame = 1
+            config.anim.num_frames = len(frames)
+            config.anim.global_palette = anim_global_palette
+            pic = frames[0].image
+            config.pal = list(frames[0].pal)
+            config.truepal = list(frames[0].truepal)
+            config.loadpal = list(frames[0].pal)
+            config.color_depth = 256
+            exact_palette_loaded = True
+
             if "comment" in gif.frames[0]:
                 if gif.frames[0]['comment'].startswith("PyDPainter options:"):
                     options = gif.frames[0]['comment'].split(":")
                     for option in options[1:]:
                         optkey,optval = option.split("=")
                         if optkey == "bgcolor":
-                            config.bgcolor = int(optval)
-            elif is_brush and gif.frames[0]["transparency"]:
-                config.bgcolor = gif.frames[0]["transparent_color_index"]
+                            bgcolor = int(optval)
+                            # The background index refers to the palette in
+                            # the file.  Import rewrites palette order, so map
+                            # it to the same color in the new first palette.
+                            firstpal = gif.frames[0].get("local_palette") \
+                                or gif.global_palette
+                            if firstpal is not None and \
+                               0 <= bgcolor < len(firstpal):
+                                wanted = tuple(int(value)
+                                               for value in firstpal[bgcolor])
+                                try:
+                                    bgcolor = frames[0].truepal.index(wanted)
+                                except ValueError:
+                                    pass
+                            config.bgcolor = bgcolor
+            elif brush_bgcolor is not None:
+                config.bgcolor = brush_bgcolor
             config.display_mode = -1
             config.cranges = []
             for _ in range(6):
@@ -1784,7 +1771,9 @@ def load_pic(filename_in, config, status_func=None, is_anim=False, cmd_load=Fals
 
     # An ORA iffinfo entry already carries the exact color depth and palette;
     # re-guessing here would promote a 32-color picture back to 256 colors.
-    if not getattr(config, "ora_iffinfo_loaded", False):
+    # GIF import also already reduced each frame to its final palette.
+    if not getattr(config, "ora_iffinfo_loaded", False) and \
+       not exact_palette_loaded:
         config.color_depth = config.guess_color_depth(config.truepal)
         config.truepal = config.quantize_palette(config.truepal, config.color_depth)
         config.pal = config.quantize_palette(config.pal, config.color_depth)
