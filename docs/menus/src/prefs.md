@@ -6,6 +6,8 @@ Changes are effective immediately. They will not be remembered the next time **P
 
 An active setting is preceded by a checkmark &check;.
 
+![Prefs menu](Prefs.png)
+
 - [Prefs Menu](#prefs-menu)
   - [AutoTransp](#autotransp)
   - [MultiCycle](#multicycle)
@@ -13,8 +15,9 @@ An active setting is preceded by a checkmark &check;.
   - [Hide Menus](#hide-menus)
   - [Force 1:1 Pixels](#force-11-pixels)
   - [True Symmetry](#true-symmetry)
-  - [SysFileDialog](#sysfiledialog)
+  - [Sys File Dialog](#sys-file-dialog)
   - [CTRL Pick Override](#ctrl-pick-override)
+  - [Toolbars Outside](#toolbars-outside)
   - [Coords](#coords)
     - [Show](#show)
     - [Flip](#flip)
@@ -66,15 +69,22 @@ Screen sizes are usually even numbers (like 320x200) which means there is no tru
 This can be seen with a small 10x10 page size. On the left is regular symmetry and the on right is True Symmetry:<br>
 ![](true_symm.png)
 
-## SysFileDialog
+## Sys File Dialog
 By default, PyDPainter uses its own file requester, inspired by Deluxe Paint. If you prefer your modern OS's file dialog window with support for thumbnail previews, shared drives, and different volumes, you can check this option. This works for all menu items that open and save. When the modern file dialog window is shown, PyDPainter will be completely frozen, waiting for you to pick a file or cancel. To remind you of this, it displays a checkerboard pattern on top of the canvas in PyDPainter.
 
 ![](open-picture-linux.png)<br>
 *Open Picture with the system file dialog on Linux*
 
-*Note: Because full screen mode (`F11`) takes over the screen, the system file dialog window can easily be lost behind the PyDPainter window with no easy way to get it back. Therefore, the SysFileDialog option will be ignored in full screen mode.*
+*Note: Because full screen mode (`F11`) takes over the screen, the system file dialog window can easily be lost behind the **PyDPainter** window with no easy way to get it back. Therefore, the **Sys File Dialog** option will be ignored in full screen mode.*
 ## CTRL Pick Override
 Override `CTRL` keys (left or right) to use the new [Color Picker](../../tools/src/toolbox.md#pick-color) with the `CTRL` key. This feature is similar to the dropper tool in Photoshop or Gimp. If activated, it means you loose the legacy **Deluxe Paint** features: "leave trails" on Line, Curves, Rectangle, Circle tools and also reducing the spray speed on the Airbrush.
+
+## Toolbars Outside
+_New in version 2.3.0._
+
+This new option places the toolbars (tools on the right, layers on the left and animation at the bottom) outside the drawing area. Historically, this was not possible: see the [Toolbars and menus](screenformat.md#toolbars-and-menus) section of Screen Format.
+
+The advantage of this new display mode is that you can see your entire picture or animation, with no risk of forgetting parts hidden under the toolbars. The drawback is that the picture is rescaled, so pixels look smaller.
 
 ## Coords
 Displays mouse x and y coordinates in the menu bar. When drawing rectangles, circles, ellipses and brushes selection, the coordinates are replaced by the distance in pixels between the point of origin and your mouse position.  

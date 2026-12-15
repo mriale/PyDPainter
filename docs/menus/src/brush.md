@@ -38,7 +38,7 @@ writes a scaled copy of the brush; the open brush is unchanged.
 
 Restore the brush as you defined it the first time you grabbed or loaded it. 
 
-![original](original.png)<br>key: `SHIFT-B`
+![original](original.png)<br>Key: `SHIFT-B`
 
 - - -
 
@@ -48,7 +48,7 @@ Restore the brush as you defined it the first time you grabbed or loaded it.
 
 Use the mouse to freely resize the brush. Proportions will be lost.   
 
-![stretch](stretch.png)<br>key: `SHIFT-Z`
+![stretch](stretch.png)<br>Key: `SHIFT-Z`
 
 ### Realtime resizing with shortkeys
 Please note you can use the `+` and `-` keys for resizing with an accuracy of 1 pixel for each press. Proportions are respected.
@@ -61,26 +61,26 @@ Use **Restore Brush** if unhappy with the result.
 
 Reduces brush size by half, without any anti-aliasing. 
 
-![Half](half.png)<br>key: `h`
+![Half](half.png)<br>Key: `h`
 
 ### Double
 
 Double brush size, without any anti-aliasing.
 _This can help create a highly pixelated retro effect on text or graphics._ 
 
-![](double.png)<br>key: `SHIFT H`
+![](double.png)<br>Key: `SHIFT-H`
 
 ### Double Horiz
 
 Horizontally double the size of the brush. 
 
-![](double-H.png)<br>key: `SHIFT-X`
+![](double-H.png)<br>Key: `SHIFT-X`
 
 ### Double Vert
 
 Vertically double the size of the brush. 
 
-![](double-V.png)<br>key: `SHIFT-Y`
+![](double-V.png)<br>Key: `SHIFT-Y`
 
 - - -
 
@@ -90,12 +90,12 @@ Vertically double the size of the brush.
 
 Flips brush direction horizontally, right and left are reversed. 
 
-![](flip-X.png)<br>key: `x`
+![](flip-X.png)<br>Key: `x`
 
 ### Vert
 Reverse brush direction vertically, top and bottom are flipped. 
 
-![](flip-Y.png)<br>key: `y` 
+![](flip-Y.png)<br>Key: `y` 
 
 - - -
 
@@ -106,7 +106,7 @@ Reverse brush direction vertically, top and bottom are flipped.
 Adds an outline of the foreground color. This operation can be repeated for a
 larger contour, including by changing the color. 
 
-![](outline.png)<br>key: `o`
+![](outline.png)<br>Key: `o`
 
 Please note that as black (colour 0) is already the default transparency colour, adding an outline in this colour is not possible.
 If you need a black outline, redefine your brush on a reserved background such as pink 255,0,255. This trick will allow you to catch a sprite with the Brush tool with this pink background as transparency, and then use **Outline** to define a black outline.
@@ -119,7 +119,7 @@ Removes a one-pixel edge around the brush. If the brush has holes (background
 color is transparency) or irregularities inside, this will also alter them. If
 this operation is repeated, the brush will eventually be completely trimmed. 
 
-![](trim.png) ![](trim-2.png)<br>key: `O` 
+![](trim.png) ![](trim-2.png)<br>Key: `O` 
 
 - - -
 
@@ -133,7 +133,7 @@ degrees, and finally back to its original position.
 _Please note that this is not the same as `FLIP X or Y`. Very useful for adding
 some variety using the same brush._  
 
-![](rotate-90.png) ![](rotate-90-2.png) ![](rotate-90-3.png)<br>key: `z` 
+![](rotate-90.png) ![](rotate-90-2.png) ![](rotate-90-3.png)<br>Key: `z` 
 
 ### Any Angle
 
@@ -143,11 +143,11 @@ Use your mouse to rotate the brush freely. The brush rotates around its centre.
 
 ### Right 1°
 Rotate the Brush 1° clockwise around current handle. Note that the handle serves as the rotation point.
-key: `0`
+Key: `0`
 
 ### Left 1°
 Rotate the Brush 1° anticlockwise around current handle. Note that the handle serves as the rotation point.
-key: `9`
+Key: `9`
 
 **New in 2.2**
 
@@ -156,7 +156,7 @@ A reminder in degrees of the current rotation is displayed in the menu bar. It w
 
 ### Set to 0°
 Reset the brush rotation to 0° (as grabbed, or loaded)
-`shift 0`
+Key: `SHIFT-0`
 
 ### Shear X
 
@@ -234,7 +234,7 @@ on-screen drawing and animation tools. It cannot "leave" the screen.
 
 Defines the handle point in the center of the brush. It's by default. 
 
-![](handle-center.png)<br>key: `Alt-s`
+![](handle-center.png)<br>Key: `ALT-s`
 
 ### Corner
 
@@ -243,7 +243,7 @@ If you repeat, the corner changes around the imaginary square that surrounds
 the brush. 
 
 ![](handle-corner-1.png) ![](handle-corner-2.png)
-![](handle-corner-3.png) ![](handle-corner-4.png)<br>key: `Alt-x`
+![](handle-corner-3.png) ![](handle-corner-4.png)<br>Key: `ALT-x`
 
 _Drawing with a brush held by a corner allows you to draw close to the edges of
 the screen and change the behavior of drawing tools._ 
@@ -252,6 +252,6 @@ the screen and change the behavior of drawing tools._
 
 Use the mouse to freely define the brush's handle point.  
 
-![](handle-place.png)<br>key: `Alt-z`
+![](handle-place.png)<br>Key: `ALT-z`
 
 ###### Documentation written by Stephane Anquetil

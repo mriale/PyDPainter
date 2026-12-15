@@ -2,7 +2,7 @@
 
 - [Screen format](#screen-format)
   - [What is a screen format?](#what-is-a-screen-format)
-  - [Tools bar and menu](#tools-bar-and-menu)
+  - [Toolbars and menus](#toolbars-and-menus)
   - [Quick tutorial : displaying Kingtut.](#quick-tutorial--displaying-kingtut)
   - [Format:](#format)
   - [Systems](#systems)
@@ -53,6 +53,9 @@ Another important legacy is that, at the time, screens and resolution were not l
 ![Picture with menu](640x256_1.jpg)
 
 *Full picture (640x256 px aka Med-Res)*
+
+> **New in 2.3.0:** if you prefer to see your whole picture or animation at all times, turn on [Toolbars Outside](prefs.md#toolbars-outside) in the **Prefs** menu. The toolbars are then placed outside the drawing area, but the picture is rescaled and pixels look smaller.
+
 ## Quick tutorial : displaying Kingtut.
 
 1. Go at [Amiga Lychensis Archive](https://amiga.lychesis.net/applications/DeluxePaint.html). Select Applications, Deluxe Paint. Scroll down to the middle of the page, locate the King Tutankhamun picture.
@@ -108,9 +111,9 @@ You can choose from 2 up to 256 colors. Even if it can be tempting to choose the
 ## Out of
 The Amiga 500/600/1000/2000/3000 (OCS/ECS) had a palette of **4096** colors (which was state-of-the-art at the time of the original launch in 1985). With the AGA chipset introduced in 1992, the Amiga 1200/4000/CD32 introduced **16 million** colors to catch up with technological developments. This is still the standard today, because the human eye has trouble distinguishing more colors than that.
 ### 4096
-In the [Palette](palette.md), each Red, Green, Blue slider has a limited 16 value scale.
+In the [Palette](../../tools/src/palette.md), each Red, Green, Blue slider has a limited 16 value scale.
 ### 16M
-Modern palette. In the [Palette](palette.md), each Red, Green, Blue slider has a 256 value scale.
+Modern palette. In the [Palette](../../tools/src/palette.md), each Red, Green, Blue slider has a 256 value scale.
 
 ![](screen-format-vga.png)
 
@@ -122,6 +125,8 @@ MCGA | 320x200 | 2 to 256 colors
 VGA | 640x480 | 2 to 256 colors
 SVGA | 800x600 | 2 to 256 colors
 XGA | 1024x768 | 2 to 256 colors
+
+![](screen-format-web.png)
 
 ### Web
 **Web** holds small resolutions designed to be upscaled with **Resize Page: Yes** before sharing online. All Web modes use square pixels and 2 to 256 colors out of 16 million; new pictures default to 256 colors. Lower color counts can still be selected with the **Number of Colors** buttons.
