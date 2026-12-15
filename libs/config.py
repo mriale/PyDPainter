@@ -543,6 +543,23 @@ class pydpainter:
             frame.image.set_palette(self.pal)
         if frame.layers is None or not frame.layers.has_key("canvas"):
             frame.layers = self.new_layer_stack(frame.image)
+        # Mirror the live stack's layer structure so tools don't desync.
+        if self.layers is not None and frame.layers is not None:
+            for lname in self.layers.names():
+                if frame.layers.has_key(lname):
+                    continue
+                src = self.layers.get(lname)
+                if src is None or lname == "fg":
+                    continue
+                img = None
+                if isinstance(src.image, pygame.Surface):
+                    img = pygame.Surface((self.pixel_width, self.pixel_height), 0, 8)
+                    img.set_palette(self.pal)
+                    img.fill(src.transparent_index if src.transparent_index is not None else 0)
+                frame.layers.set(lname, img, priority=src.priority,
+                                 visible=src.visible, kind=src.kind,
+                                 indicator=src.indicator, opacity=src.opacity,
+                                 transparent_index=src.transparent_index)
         return frame.layers
 
     def first_free_layer_slot(self):
@@ -617,11 +634,15 @@ class pydpainter:
         if priority < 2 or priority > 9:
             return False
         old_priority = layer.priority
-        other_name = self.layers.get_priority_name(priority)
         for st in self.layer_stacks():
             moving = st.get(name)
             if moving is None:
-                continue
+                # Fallback for desynced stacks: locate by old priority.
+                moving_name = st.get_priority_name(old_priority)
+                moving = st.get(moving_name) if moving_name is not None else None
+                if moving is None or moving.kind != "user":
+                    continue
+            other_name = st.get_priority_name(priority)
             other = st.get(other_name) if other_name is not None else None
             moving.priority = priority
             if other is not None and other is not moving:
