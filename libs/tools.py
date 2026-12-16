@@ -2145,6 +2145,17 @@ class PalGadget(ToolGadget):
             if event.type == pygame.NOEVENT and not first_time:
                 event = config.xevent.wait()
 
+            if event.type == KEYDOWN:
+                config.toolbar.process_event(config.screen, event, config.get_mouse_pointer_pos)
+                if config.zoom.on:
+                    config.zoom.process_event(config.screen, event)
+                if event.key == K_ESCAPE:
+                    # cancel pick without changing color selection
+                    wait_for_mouseup = 0
+                    config.pick_canvas = None
+                    config.clear_pixel_draw_canvas()
+                    break
+
             mouseX, mouseY = config.get_mouse_pixel_pos(event, ignore_grid=True)
             # Pick from the composite so transparent user layers do not hide
             # the colours visible underneath them.
