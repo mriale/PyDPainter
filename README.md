@@ -54,7 +54,7 @@ Mastodon: [@PyDPainter@mastodon.social](https://mastodon.social/@PyDPainter)
 
 See [RoadMap](https://github.com/mriale/PyDPainter/wiki/RoadMap) for current progress.
 
-Documentation: [Table of Contents](docs/TOC.md)
+Documentation: [Table of Contents](docs/README.md)
 
 External Resources: [External Links](docs/links.md)
 
