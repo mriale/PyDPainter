@@ -40,6 +40,6 @@ We had a grey texture by default. Let's change it for more eye-catching and expl
 - In **Wrap**, the texture is stretched, so the size and shape of the shape affects the visual result. It create this nice pseudo-3D effect.
 - In **Pattern**, the texture use the Brush at is, as a repeatable pattern.
 
-Back to [Table of Content](../../../TOC.md)
+Back to [Table of Content](../../../README.md)
 
 ###### Tutorial written by Stephane Anquetil

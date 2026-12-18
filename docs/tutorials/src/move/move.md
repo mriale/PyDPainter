@@ -114,4 +114,6 @@ Now you can stack several animation, try new Move parameters, start with another
 
 In [this another tutorial](../animpainting/animpainting.md), we'll show you more how you animate using Animpainting.
 
+Back to [Table of Content](../../../README.md)
+
 ###### Tutorial written by Stephane Anquetil

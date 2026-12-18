@@ -140,7 +140,7 @@ _Warning: the `CTRL` shortcuts above are replaced by the color picker when [CTRL
 | :-- | :-- |
 | `~` (AZERTY: `SHIFT-²`) | [Make Stencil...](../menus/src/effect.md#make) |
 | `` ` `` (AZERTY: `²`) | [Stencil On/Off](../menus/src/effect.md#onoff) |
-| `CTRL-b` | [Background On/Off](../menus/src/effect.md#onoff-1) |
+| `CTRL-b` | [Background On/Off](../menus/src/effect.md#onoff-1). With a reference image: drawing at 50% over the reference, reference hidden, back to normal |
 | `CTRL-l` | [Layers Panel](../menus/src/effect.md#panel) |
 
 ## Animation
@@ -164,8 +164,10 @@ _Warning: the `CTRL` shortcuts above are replaced by the color picker when [CTRL
 | Key | Action |
 | :-- | :-- |
 | `F10` | Hide / switch the toolbars and the animation navbar |
-| `F11` | Full screen |
-| `F12` | Browse the CRT and antialiasing screen emulations ([Screen Format](../menus/src/screenformat.md)) |
+| `\` | Collapse / expand the [Mini Toolbar](../menus/src/minitoolbar.md) |
+| `CTRL-+` / `CTRL--` | Enlarge / reduce the **PyDPainter** window |
+| `F11` | [Full screen](../menus/src/minitoolbar.md#full-screen) |
+| `F12` | Switch between [screen emulations](../menus/src/minitoolbar.md#screen-emulation): CRT, VGA blur, sharp |
 | `Up` / `Down` | Scroll a picture larger than the screen |
 
 ###### Documentation written by Stephane Anquetil

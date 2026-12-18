@@ -36,6 +36,7 @@ Table of Contents
 - [Anim](menus/src/anim.md)
 - [Effect](menus/src/effect.md) <new>*Layers !*</new>
 - [Prefs](menus/src/prefs.md) <red>*updated*</red>
+- [Mini Toolbar](menus/src/minitoolbar.md) <new>*New !*</new>
   
 ### Tutorials
 
@@ -46,6 +47,8 @@ Table of Contents
 - [Anim Painting Tutorial "Bouncing balls"](tutorials/src/animpainting/animpainting.md) 
 - [Anim Brush Tutorial "Sparkling Stars"](tutorials/src/animbrush/animbrush.md)
 - [Anim Brush Trails "Moving Amiga text"](tutorials/src/move/move.md)
+- [Background Reference Tutorial](tutorials/src/background/reference-background.md) <new>*New !*</new>
+- [Stencil Tutorial "Asteroid Field"](tutorials/src/stencil/Stencil.md) <new>*New !*</new>
 
 ### Links
 

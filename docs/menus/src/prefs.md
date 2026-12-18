@@ -56,7 +56,7 @@ of being twice as wide where one copy of the brush is placed next to another.
 Menus at the top no longer appear automatically when the mouse is positioned over them. This emulates the way the Amiga menus did not appear until the right mouse button was pressed.
 
 ## Force 1:1 Pixels
-This option forces PyDPainter to display only square pixels even when dealing with PAL or NTSC screen modes. Since modern displays have square pixels, this makes the all the pixels uniform when scaling to a modern display.
+This option forces **PyDPainter** to display only square pixels even when dealing with [PAL or NTSC screen modes](screenformat.md#ntsc-and-pal). Since modern displays have square pixels, this makes the all the pixels uniform when scaling to a modern display.
 
 The pictures below show the non-square pixels and the resulting scaling artifacts of **NTSC** and **PAL** modes vs **1:1** pixels:<br>
 ![](NTSC-pixels.PNG)<br>

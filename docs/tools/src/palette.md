@@ -101,7 +101,7 @@ The gradient is created, very "mathematically", by a uniform color transition.
 Swap two color slots. Click on the first color, click on the `Ex` button, the mouse pointer changes to a red "to" arrow, then the second color. The exchange takes place instantly.
 ![Ex button](ex-copy.png)
 
-*Tip: This is very useful for reorganizing a palette resulting from a picture import/conversion. The colors may all be there, but color gradients may not be arranged sequentually, making it impossible to use powerful PyDPainter [Modes](mode.md) and gradients.*
+*Tip: This is very useful for reorganizing a palette resulting from a picture import/conversion. The colors may all be there, but color gradients may not be arranged sequentually, making it impossible to use powerful PyDPainter [Modes](../../menus/src/mode.md) and gradients.*
 
 ## Copy
 Copies a color to another location (**overwriting it**). Click on the color to be copied, click on the `Copy` button, click on the destination slot.
@@ -109,7 +109,7 @@ Copies a color to another location (**overwriting it**). Click on the color to b
 *Tip: You don't want to keep two copies of the same color and waste a slot unless you are using color cycling to animate something.*
 
 ## Range
-A `range` is a sequence of colors that allows you to use advanced drawing modes such as [Shade](mode.md#shade), [Cycle](mode.md#cycle), etc. and **gradient fills**. 
+A `range` is a sequence of colors that allows you to use advanced drawing modes such as [Shade](../../menus/src/mode.md#shade), [Cycle](../../menus/src/mode.md#cycle), etc. and **gradient fills**. 
 
 To define a range. *First order your colors by adjusting the sliders and using the Ex, Copy and Spread tools.* Select a range slot between `1` and `6` *(see below)*.  Click on the first color, then click on `Range`, and finally choose the last color you want in your selection (min 2). A kind of white bracket surrounds the colors of the range. Each time, the previous Range is replaced by this one. If you've made a mistake, just start again.
 

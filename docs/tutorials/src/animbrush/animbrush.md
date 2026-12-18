@@ -157,4 +157,6 @@ You can save this animation (the whole screen) using the **Anim/Save...** menu. 
 ----
 Experiment and have fun!
 
+Back to [Table of Content](../../../README.md)
+
 ###### Tutorial written by Stephane Anquetil
