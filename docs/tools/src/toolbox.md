@@ -221,7 +221,11 @@ Right-click tool to resize nozzle size.
 
 Press the `SHIFT` key for a horizontal or vertical line constraint.
 
-Press the `CTRL` key to slow down the Airbrush flow rate. _Warning: This legacy keyboard shortcut can be overridden by the CTRL Pick Override Prefs._
+Press the `CTRL` key to slow down the Airbrush flow rate.
+
+Note: You can use an Airbrush style with Draw, Line and Curve Tools, with a decimal Flow parameter in the Brush Trails options. Click Airbrush and lower the numbers, even under 1. Try it !
+
+![Brush Trails with Airbrush](airbrush.png)
 
 ## Rectangle tool
 
@@ -429,7 +433,7 @@ The grid can help you quickly draw geometric shapes, sprite sheets templates, re
 
 ![](grid-example.png)
 
-Key: `g` ; `G`for Grid Options ; CTRL-g` toggle Grid Visibility
+Key: `g`; `G` for Grid Options; `CTRL-g` toggle Grid Visibility
 
 ## Symmetry
 
@@ -439,7 +443,7 @@ The Symmetry tool helps you paint symmetrical patterns around a
 central point or based on a tiling scheme. Symmetry works with **all tools**
 except Text and Brush Selector.
 
-There are two symmetry modes : **[Point](#point-symmetry)** and **[Tile](#tile-symmetry)**. Click the symmetry tool with the right mouse button to set parameters for each of the mode. Both requestors include a **Symmetry: Off/On** option that enables or disables symmetry without closing the requestor.
+There are two symmetry modes : **[Point](#point-symmetry)** and **[Tile](#tile-symmetry)**. Click the symmetry tool with the right mouse button to set parameters for each of the mode. New in 2.3.0 : both requestors include a **Symmetry: Off/On** option. It turns symmetry off or on, exactly like clicking the Symmetry tool or pressing the `/` key.
 
 ### Point Symmetry
 
@@ -563,7 +567,7 @@ The mouse pointer changes to a pipette with a information bubble displaying the 
 *Note: This does not modify the color palette - it only chooses which color from the palette you paint with. If you need to modify a color in the palette, use Palette (below).*
 
 ### Palette
-You have quick access to [Palette](../../menus/src/palette.md) editor, using either of the methods below:
+You have quick access to [Palette](palette.md) editor, using either of the methods below:
 - RIGHT click on the foreground or background color on the Color Swatch.
 It open the **Palette** windows.
 - hit `P`

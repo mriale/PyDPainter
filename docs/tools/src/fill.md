@@ -31,7 +31,7 @@ Right-clicking the **Fill tool** <img src="t-fill.png" width="32"> or the lower-
 
 <img src="fill-defaut.png">
 
-Some buttons are ghosted until you select one of the 5 **Gradient** and most importantly a color which is already in a [range](../../menus/src/palette.md#range.). Select one of the gray color to be sure.
+Some buttons are ghosted until you select one of the 5 **Gradient** and most importantly a color which is already in a [range](palette.md#range). Select one of the gray color to be sure.
 The options in the requester are explained in the following paragraphs.
 
 ## Solid
@@ -81,13 +81,13 @@ If you're smoothing red on a black background, but no dark red/brown color is av
 
 ## Gradient
 
-**Gradient** Fills offer a host of creative uses. Their rendering will depend as much on the colors range chosen in the [palette](../../menus/src/palette.md), the shapes drawn, as on the options selected here.
+**Gradient** Fills offer a host of creative uses. Their rendering will depend as much on the colors range chosen in the [palette](palette.md), the shapes drawn, as on the options selected here.
 
 | ![](fill-ex.png) |
 | :----: |
 | *Examples with a suite of 6 colors (3 bright yellow, cyan, blue and 3 white), a 7-color orange gradient and the default grayscale (12 colors).* |
 
-**Remember to select one of the [Range](../../menus/src/palette.md#range) colors as foreground color to select your gradient and get this type of preview.**
+**Remember to select one of the [Range](palette.md#range) colors as foreground color to select your gradient and get this type of preview.**
 | ![fill](fill-type.png) |
 | :----: |
 | *Select one of the **Gradient** options by clicking its icon with the left mouse button. Select yellow of any gray on default to choose one of default color range. Preview will update automatically.* |

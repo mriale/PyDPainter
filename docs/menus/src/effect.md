@@ -87,8 +87,14 @@ Quick animated GIF tutorial
 ### On/Off
 
 - Toggles the background image so you only see what you've drawn over top the background.
+- With a reference image (`R`), `CTRL-b` cycles through three views, one per key press:
+  1. Your drawing is shown at 50% transparency over the reference, to compare them.
+  2. The reference is hidden: you only see your drawing.
+  3. The reference comes back, with your drawing at 100%.
 
 Key: `CTRL-b`
+
+See the [Background Reference Tutorial](../../tutorials/src/background/reference-background.md).
 
 ### Free
 
