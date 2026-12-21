@@ -2432,6 +2432,9 @@ class pydpainter:
         #main loop
         while config.running:
             e = config.xevent.wait()
+            if e.type == DoGenerateBrush.timer:
+                DoGenerateBrush.poll()
+                continue
 
             if self.tool_selected != "text":
                 config.user_hotkeys.process_remap(e)

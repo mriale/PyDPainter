@@ -9,6 +9,7 @@ current `background color` (black by default) will be interpreted as a
 transparent color.
 
 - [Open...](#open)
+- [Generate...](#generate)
 - [Save as...](#save-as)
 - [Restore](#restore)
 - [Size](#size)
@@ -27,6 +28,20 @@ the chosen factor with nearest-neighbor sampling.
 
 _You can load these examples in `docs/menus/src directory`. Starting Earth
 brush is `original.png`_
+
+## Generate...
+
+When running from Python, set `PYDPAINTER_BRUSH_GENERATOR` to an absolute
+path to a **trusted** Python script before starting PyDPainter to show this
+command. The script runs with your permissions in its own directory, using
+the current Python interpreter with isolated mode. No canvas is passed to it.
+Print the absolute path of a PNG, JPEG or WebP beside the script to standard
+output, or exit successfully without output to cancel.
+
+The result fits within 128 × 128 pixels and uses the current palette.
+The background color becomes transparent. If you switch canvases or replace
+the brush while waiting, load the saved file yourself with Open instead.
+Closing PyDPainter does not cancel the external script.
 
 ## Save as...
 
