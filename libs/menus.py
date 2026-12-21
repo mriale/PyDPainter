@@ -1,6 +1,8 @@
 #!/usr/bin/python3
 # vim: tabstop=8 expandtab shiftwidth=4 softtabstop=4
 
+import os
+import sys
 import contextlib
 with contextlib.redirect_stdout(None):
     import pygame
@@ -547,6 +549,81 @@ class DoAbout(MenuAction):
 class DoQuit(MenuAction):
     def selected(self, attrs):
         config.running = False
+
+class DoGenerateBrush(MenuAction):
+    """Run one user-selected local script without blocking the paint loop."""
+    timer = None
+    pending = None
+
+    def selected(self, attrs):
+        import subprocess
+        import tempfile
+        from pathlib import Path
+
+        cls = DoGenerateBrush
+        if cls.pending is not None:
+            return
+        script = Path(os.environ.get("PYDPAINTER_BRUSH_GENERATOR", ""))
+        if not script.is_absolute() or not script.is_file():
+            io_error_req("Brush", "Check generator path:\n%s", str(script))
+            return
+        if cls.timer is None:
+            cls.timer = pygame.event.custom_type()
+        try:
+            output = tempfile.TemporaryFile()
+            try:
+                child = subprocess.Popen(
+                    [sys.executable, "-I", "-X", "utf8", str(script)],
+                    cwd=script.parent, stdin=subprocess.DEVNULL,
+                    stdout=output, stderr=subprocess.DEVNULL)
+            except OSError:
+                output.close()
+                raise
+        except OSError:
+            io_error_req("Brush", "Cannot start:\n%s", str(script))
+            return
+        cls.pending = child, output, script.parent, config.pixel_canvas, config.brush
+        pygame.time.set_timer(cls.timer, 250)
+
+    @classmethod
+    def poll(cls):
+        if cls.pending is None:
+            return
+        child, output, folder, canvas, brush = cls.pending
+        if child.poll() is None:
+            return
+        pygame.time.set_timer(cls.timer, 0)
+        cls.pending = None
+        try:
+            with output:
+                output.seek(0)
+                data = output.read(8193)
+            if child.returncode or len(data) > 8192:
+                raise ValueError()
+            cls.apply(folder, data.decode("utf8").strip(), canvas, brush)
+        except (OSError, ValueError, pygame.error):
+            io_error_req("Brush", "Generator failed. Check:\n%s", str(folder))
+
+    @staticmethod
+    def apply(folder, filename, canvas, brush):
+        from pathlib import Path
+        if not filename:
+            return
+        path = Path(filename)
+        if (path.parent != folder or path.is_symlink() or not path.is_file()
+                or path.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp")):
+            raise ValueError()
+        if (config.pixel_canvas is not canvas or config.brush is not brush
+                or any(config.get_mouse_pressed()) or config.anim.playing):
+            io_error_req("Brush", "Editor busy or changed.\nOpen manually:\n%s", filename)
+            return
+        image = pygame.image.load(filename).convert()
+        scale = min(1, 128 / max(image.get_size()))
+        size = tuple(max(1, round(n * scale)) for n in image.get_size())
+        config.stop_cycling()
+        image = convert8(pygame.transform.smoothscale(image, size), config.pal)
+        config.brush = Brush(type=Brush.CUSTOM, screen=image, bgcolor=config.bgcolor, pal=config.pal)
+        config.setDrawMode(DrawMode.MATTE)
 
 class DoBrushOpen(MenuAction):
     def selected(self, attrs):
@@ -1846,6 +1923,8 @@ def init_menubar(config_in):
     menubar.add_menu(
         ["Brush", [
             ["Open...", " ", DoBrushOpen],
+            *([["Generate...", " ", DoGenerateBrush]]
+              if os.environ.get("PYDPAINTER_BRUSH_GENERATOR") and not getattr(sys, "frozen", False) else []),
             ["Save as...", " ", DoBrushSaveAs],
             ["Restore","B", DoBrushRestore],
             ["Size", [
