@@ -123,7 +123,7 @@ larger contour, including by changing the color.
 
 ![](outline.png)<br>Key: `o`
 
-Please note that as black (colour 0) is already the default transparency colour, adding an outline in this colour is not possible.
+Please note that as black (color 0) is already the default transparency color, adding an outline in this color is not possible.
 If you need a black outline, redefine your brush on a reserved background such as pink 255,0,255. This trick will allow you to catch a sprite with the Brush tool with this pink background as transparency, and then use **Outline** to define a black outline.
 
 ![](edge-pink-tip.png)
@@ -152,7 +152,7 @@ some variety using the same brush._
 
 ### Any Angle
 
-Use your mouse to rotate the brush freely. The brush rotates around its centre.
+Use your mouse to rotate the brush freely. The brush rotates around its center.
 
 ![](rotate-any.png) _Use 23.4&deg; for Earth_ :smile:
 

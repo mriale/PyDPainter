@@ -28,7 +28,7 @@ class GIFParser:
             self.frames = self.get_frames()
         finally:
             # The parser is only used while constructing; close the file so
-            # Windows can remove or replace it afterwards.
+            # Windows can remove or replace it afterward.
             self.file.close()
         #print(f"{len(self.frames)=}")
         #print(f"{self.frames=}")

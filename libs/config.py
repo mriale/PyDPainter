@@ -1514,7 +1514,7 @@ class pydpainter:
 
         # Collect every layer stack: live stack, animation frames, and the
         # spare project.  Previously only stale copies were updated, so an
-        # 8-bit background kept its old palette after a colour change.
+        # 8-bit background kept its old palette after a color change.
         stacks = []
         seen = set()
         def add_stack(st):

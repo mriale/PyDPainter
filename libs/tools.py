@@ -1979,7 +1979,7 @@ class DoClear(ToolActionMulti):
         layer = config.layers.get()
         if layer is not None and layer.kind == "user":
             # Index 0 is transparent on user layers, so clearing must not
-            # paint the background colour over the layers below.
+            # paint the background color over the layers below.
             fill_color = layer.transparent_index
         config.pixel_canvas.fill(fill_color)
         config.toolbar.tool_id("text").action.cleartext()
@@ -2158,7 +2158,7 @@ class PalGadget(ToolGadget):
 
             mouseX, mouseY = config.get_mouse_pixel_pos(event, ignore_grid=True)
             # Pick from the composite so transparent user layers do not hide
-            # the colours visible underneath them.
+            # the colors visible underneath them.
             color_hover = config.layers.get_at_index((mouseX, mouseY))
             config.clear_pixel_draw_canvas()
             mouseXY = config.get_mouse_pointer_pos(event)

@@ -90,7 +90,7 @@ Try it with the airbrush too. Now you can fill the screen with random stars in t
 
 _Note: If you know how to create a quick logo your way, skip this part._
 
-Hit **CLR** icon to clear your screen. In the **text** tool parameter (right-click Text tool), choose a large bold font with width like 36-42. Type some text on screen with one of those grey colors. Fill it with the preset gradient of grey (make sure a grey color is selected). Use **Fill Settings** with those options:
+Hit **CLR** icon to clear your screen. In the **text** tool parameter (right-click Text tool), choose a large bold font with width like 36-42. Type some text on screen with one of those gray colors. Fill it with the preset gradient of gray (make sure a gray color is selected). Use **Fill Settings** with those options:
 
 ![Fill Type for gradient](fill-type.jpg)
 

@@ -1163,7 +1163,7 @@ Alpha:   ----------
     dottedg.state = 1 if config.grid_style == GRID_DOTTED else 0
     solidg.state = 0 if config.grid_style == GRID_DOTTED else 1
 
-    #save grid settings to restore if the requestor is cancelled
+    #save grid settings to restore if the requestor is canceled
     grid_backup = (config.grid_size, config.grid_offset, config.grid_visible,
                    config.grid_style, config.grid_color, config.grid_alpha,
                    config.grid_on, config.grid_iso)
@@ -1183,14 +1183,14 @@ Alpha:   ----------
     config.recompose()
 
     running = 1
-    cancelled = False
+    canceled = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
 
         if event.type == KEYDOWN and event.key == K_ESCAPE:
             running = 0
-            cancelled = True
+            canceled = True
 
         for ge in gevents:
             if ge.gadget.type in (Gadget.TYPE_BOOL, Gadget.TYPE_TOGGLE):
@@ -1201,7 +1201,7 @@ Alpha:   ----------
                         running = 0
                 elif ge.gadget.label == "Cancel":
                     running = 0
-                    cancelled = True
+                    canceled = True
                 elif ge.gadget in [snapong, snapoffg]:
                     config.grid_on = (ge.gadget == snapong)
                 elif ge.gadget in [ong, offg]:
@@ -1260,7 +1260,7 @@ Alpha:   ----------
 
     config.pixel_req_rect = None
 
-    if cancelled:
+    if canceled:
         #restore the grid settings from before the requestor was opened
         (config.grid_size, config.grid_offset, config.grid_visible,
          config.grid_style, config.grid_color, config.grid_alpha,
@@ -1314,14 +1314,14 @@ Symmetry:[Off~On]
     config.recompose()
 
     running = 1
-    cancelled = False
+    canceled = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
 
         if event.type == KEYDOWN and event.key == K_ESCAPE:
             running = 0
-            cancelled = True
+            canceled = True
 
         for ge in gevents:
             if ge.gadget.type == Gadget.TYPE_BOOL:
@@ -1332,7 +1332,7 @@ Symmetry:[Off~On]
                     running = 0
                 elif ge.gadget.label == "Cancel":
                     running = 0
-                    cancelled = True
+                    canceled = True
                 elif ge.gadget in [symmong, symmoffg]:
                     config.symm_on = (ge.gadget == symmong)
                 elif ge.gadget == pointg:
@@ -1347,7 +1347,7 @@ Symmetry:[Off~On]
         if not config.xevent.peek((KEYDOWN, KEYUP, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE)):
             req.draw(screen)
             config.recompose()
-    return -2 if cancelled else -1
+    return -2 if canceled else -1
 
 def symmetry_point_req(screen):
     req = str2req("Symmetry", """
@@ -1405,14 +1405,14 @@ Symmetry:[Off~On]
     config.recompose()
 
     running = 1
-    cancelled = False
+    canceled = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
 
         if event.type == KEYDOWN and event.key == K_ESCAPE:
             running = 0
-            cancelled = True
+            canceled = True
 
         for ge in gevents:
             if ge.gadget.type == Gadget.TYPE_BOOL:
@@ -1423,7 +1423,7 @@ Symmetry:[Off~On]
                     running = 0
                 elif ge.gadget.label == "Cancel":
                     running = 0
-                    cancelled = True
+                    canceled = True
                 elif ge.gadget in [symmong, symmoffg]:
                     config.symm_on = (ge.gadget == symmong)
                 elif ge.gadget == tileg:
@@ -1464,7 +1464,7 @@ Symmetry:[Off~On]
         if not config.xevent.peek((KEYDOWN, KEYUP, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE)):
             req.draw(screen)
             config.recompose()
-    return -2 if cancelled else -1
+    return -2 if canceled else -1
 
 
 def symmetry_req(screen):

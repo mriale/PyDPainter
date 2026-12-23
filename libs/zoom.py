@@ -92,7 +92,7 @@ class Zoom:
             zx0 = config.pixel_width - zoom_width
         # At low zoom factors the magnified region is wide enough that
         # its center cannot otherwise scroll the unzoomed half past the
-        # page edge.  Let it show a small grey margin so both halves can
+        # page edge.  Let it show a small gray margin so both halves can
         # reach the left edge of the page.
         zx0_min = min(0, -left_inset + (w//2) - (zoom_width//2))
         if zx0 < zx0_min:

@@ -79,7 +79,7 @@ There are two background modes that are indicated in the title bar:
 - Opens a file requestor to allow you to load a reference image, which can be any resolution or color depth and does not effect the image you are editing.
 - Shows an `R` indicator in the title bar.
 - If you save the Picture with the reference image showing, only the image will be saved. Color zero will be saved where the reference image was.
-- The Palette **Pick** button works on the reference image, allowing you to sample colours from this image for your project's indexed palette.
+- The Palette **Pick** button works on the reference image, allowing you to sample colors from this image for your project's indexed palette.
 
 ![tuto](tuto-background.gif)
 Quick animated GIF tutorial

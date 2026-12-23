@@ -900,7 +900,7 @@ Resize Page: [Yes~No]
                             newpal = get_top_pal(config.pal, colorlist, num_colors, halfbright)
 
                             # Remap every layer into the reduced palette.  An
-                            # 8-bit -> 8-bit blit matches colours between the
+                            # 8-bit -> 8-bit blit matches colors between the
                             # two palettes, and index 0 stays index 0 because
                             # get_top_pal always preserves the background.
                             def remap_layer(img):

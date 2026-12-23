@@ -1573,7 +1573,7 @@ def load_pic(filename_in, config, status_func=None, is_anim=False, cmd_load=Fals
     maxframe = -1
     global_palette = None
     # GIF import already produces the final exact/quantized palettes.  Do not
-    # re-quantize them to an Amiga color depth afterwards.
+    # re-quantize them to an Amiga color depth afterward.
     exact_palette_loaded = False
     pictype = pic_type(filename)
     if import_frames:

@@ -157,7 +157,7 @@ the palette between the two bordering colors and paints the boundary in
 intermediate shades. __Smooth__ looks at the current palette and finds the
 colors closest to the ones under the brush. Thus if the palette contains a wide
 selection of colors close to the ones under the brush (e.g., the selection of
-greys in the default palette), it will have more colors to choose from to
+grays in the default palette), it will have more colors to choose from to
 create its weighted averages. Useful for smoothing out contrasting boundaries,
 or for eliminating jagged edges.
 

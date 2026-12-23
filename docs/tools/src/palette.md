@@ -95,7 +95,7 @@ This function lets you create color gradients. These gradients use 3 or more col
 
 The gradient is created, very "mathematically", by a uniform color transition.
 
-*Tip: I advise you to manually edit the gradient colors or introduce a few disturbances for a more natural look. For example, a metallic gradient of greys will be more interesting if the lighter greys tend towards orange/pink and the darker greys towards blue.*
+*Tip: I advise you to manually edit the gradient colors or introduce a few disturbances for a more natural look. For example, a metallic gradient of grays will be more interesting if the lighter grays tend toward orange/pink and the darker grays toward blue.*
 
 ## Ex (Exchange)
 Swap two color slots. Click on the first color, click on the `Ex` button, the mouse pointer changes to a red "to" arrow, then the second color. The exchange takes place instantly.
