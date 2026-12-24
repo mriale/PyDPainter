@@ -2,11 +2,14 @@
 # vim: tabstop=8 expandtab shiftwidth=4 softtabstop=4
 
 import contextlib
+import random
 import sys
 
 with contextlib.redirect_stdout(None):
     import pygame
     from pygame.locals import *
+
+import numpy as np
 
 from libs.toolbar import *
 from libs.toolreq import *
@@ -277,6 +280,7 @@ class DoDot(ToolSingleAction):
         if button in [1,3]:
             config.save_undo()
             config.brush.pen_down = False
+            config.brush.reset_pressure_size()
             self.move(coords)
 
 class DoDraw(ToolSingleAction):
@@ -383,6 +387,7 @@ class DoDraw(ToolSingleAction):
 
             config.save_undo()
             config.brush.pen_down = False
+            config.brush.reset_pressure_size()
             self.move(coords)
 
     def keydown(self, key, mod, unicode):
@@ -581,7 +586,12 @@ class DoAirbrush(ToolSingleAction):
         max_spray = 5
         if pygame.key.get_mods() & pygame.KMOD_CTRL:
             max_spray = 1
-        for i in range(0,max_spray):
+        spray = max_spray * config.get_pressure()
+        count = int(spray)
+        if random.random() < spray - count:
+            count += 1
+        count = max(1, count)
+        for i in range(0,count):
             config.brush.draw(config.pixel_canvas, color, config.airbrush_coords(coords[0],coords[1]), erase=erase)
 
     def hide(self):
@@ -622,6 +632,7 @@ class DoAirbrush(ToolSingleAction):
             pygame.time.set_timer(config.TOOLEVENT, TIMEROFF)
             config.save_undo()
             config.brush.pen_down = False
+            config.brush.reset_pressure_size()
             self.move(coords)
 
     def size_airbrush(self):
@@ -700,11 +711,18 @@ class DoRect(ToolDragAction):
     Rectangle tool
     """
     def selected(self, attrs):
-        if attrs["subtool"] and attrs["rightclick"]:
-            fill_req(config.pixel_req_canvas)
-        else:
-            config.enable_constrain = False
-            super().selected(attrs)
+        config.brush.pen_down = False
+        if attrs["rightclick"]:
+            if attrs["subtool"]:
+                accepted = fill_req(config.pixel_req_canvas)
+            else:
+                accepted = spacing_req(config.pixel_req_canvas)
+            if accepted:
+                config.toolbar.click(self.gadget, MOUSEBUTTONDOWN,
+                                     subtool=attrs["subtool"])
+            return
+        config.enable_constrain = False
+        super().selected(attrs)
 
     def deselected(self, attrs):
         config.enable_constrain = True
@@ -744,10 +762,17 @@ class DoCircle(ToolDragAction):
     Circle tool
     """
     def selected(self, attrs):
-        if attrs["subtool"] and attrs["rightclick"]:
-            fill_req(config.pixel_req_canvas)
-        else:
-            super().selected(attrs)
+        config.brush.pen_down = False
+        if attrs["rightclick"]:
+            if attrs["subtool"]:
+                accepted = fill_req(config.pixel_req_canvas)
+            else:
+                accepted = spacing_req(config.pixel_req_canvas)
+            if accepted:
+                config.toolbar.click(self.gadget, MOUSEBUTTONDOWN,
+                                     subtool=attrs["subtool"])
+            return
+        super().selected(attrs)
 
     def drawbefore(self, coords):
         mouseX, mouseY = coords
@@ -811,10 +836,14 @@ class DoEllipse(ToolDragAction):
     ST_ROTATE = 2
     def selected(self, attrs):
         config.brush.pen_down = False
-        if attrs["subtool"] and attrs["rightclick"]:
-            fill_req(config.pixel_req_canvas)
-        elif attrs["rightclick"]:
-            spacing_req(config.pixel_req_canvas)
+        if attrs["rightclick"]:
+            if attrs["subtool"]:
+                accepted = fill_req(config.pixel_req_canvas)
+            else:
+                accepted = spacing_req(config.pixel_req_canvas)
+            if accepted:
+                config.toolbar.click(self.gadget, MOUSEBUTTONDOWN,
+                                     subtool=attrs["subtool"])
         else:
             super().selected(attrs)
         self.p1 = config.get_mouse_pixel_pos()
@@ -1040,9 +1069,12 @@ class DoPoly(ToolSingleAction):
         config.brush.pen_down = False
         if attrs["rightclick"]:
             if attrs["subtool"]:
-                fill_req(config.pixel_req_canvas)
+                accepted = fill_req(config.pixel_req_canvas)
             else:
-                spacing_req(config.pixel_req_canvas)
+                accepted = spacing_req(config.pixel_req_canvas)
+            if accepted:
+                config.toolbar.click(self.gadget, MOUSEBUTTONDOWN,
+                                     subtool=attrs["subtool"])
             return
 
         config.tool_selected = self.id
@@ -1394,10 +1426,46 @@ class DoText(ToolSingleAction):
                 else:
                     surf = pygame.transform.scale(surf, (sx,sy))
 
-            pixel_canvas_rgb = pygame.Surface(surf.get_size(),0)
-            pixel_canvas_rgb.blit(config.undo_image[config.undo_index], (0,0), (mx,my,surf.get_width(),surf.get_height()))
-            pixel_canvas_rgb.blit(surf, (0, 0))
-            config.pixel_canvas.blit(convert8(pixel_canvas_rgb, config.pal), (mx,my))
+            w, h = config.pixel_canvas.get_size()
+            x0 = max(0, mx)
+            y0 = max(0, my)
+            x1 = min(w, mx + surf.get_width())
+            y1 = min(h, my + surf.get_height())
+            if x1 <= x0 or y1 <= y0:
+                return
+            sub = surf.subsurface((x0 - mx, y0 - my, x1 - x0, y1 - y0))
+
+            # Work out which pixels belong to the glyphs so only those get
+            # written to the layer; the rest of the box stays untouched.
+            if sub.get_flags() & pygame.SRCALPHA:
+                alpha = pygame.surfarray.array_alpha(sub)
+                mask = alpha > 0
+            else:
+                key = sub.get_colorkey()
+                glyph_rgb = pygame.surfarray.array3d(sub)
+                if key is None:
+                    mask = np.ones(glyph_rgb.shape[:2], dtype=bool)
+                else:
+                    mask = np.any(glyph_rgb != np.array(key[:3], dtype=glyph_rgb.dtype),
+                                  axis=2)
+            if not mask.any():
+                return
+
+            # Anti-alias against the composite, not the active layer, so
+            # transparent layers do not produce fringes.
+            composite = config.layers.composite()
+            region = composite.subsurface((x0, y0, x1 - x0, y1 - y0)).copy()
+            backdrop = pygame.Surface(region.get_size(), 0)
+            backdrop.blit(region, (0, 0))
+            backdrop.blit(sub, (0, 0))
+            text_img = convert8(backdrop, config.pal)
+
+            src = pygame.surfarray.array2d(text_img)
+            dst = pygame.surfarray.pixels2d(config.pixel_canvas)
+            try:
+                dst[x0:x1, y0:y1][mask] = src[mask]
+            finally:
+                del dst
 
     def stamptext(self):
         config.clear_pixel_draw_canvas()
@@ -1453,7 +1521,16 @@ class DoText(ToolSingleAction):
             clipboard_text = clipboard_get_text()
 
             if clipboard_text:
-                self.text = self.text + clipboard_text
+                ay = 1
+                if config.aspectX != config.aspectY and config.aspectX == 2:
+                    ay = 2
+                lines = clipboard_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+                for i, line in enumerate(lines):
+                    self.text += line
+                    if i < len(lines) - 1:
+                        pos = self.pos
+                        self.stamptext()
+                        self.pos = [pos[0], pos[1] + (self.fontsize[1] // ay)]
         elif mod & KMOD_CTRL or mod & KMOD_ALT or mod & KMOD_META:
             return False
         else:
@@ -1845,11 +1922,12 @@ class DoMagnify(ToolAction):
         config.zoom.box_on = False
 
     def move(self, coords):
-        x,y = coords
-        w = 100*config.aspectX // config.zoom.factor
-        h = 100*config.aspectY // config.zoom.factor
         config.clear_pixel_draw_canvas()
-        drawrect(config.pixel_canvas, config.color, (x-w,y-h), (x+w,y+h), xormode=True, handlesymm=False)
+        zx0, zy0, zoom_width, zoom_height = config.zoom.calc_view(coords)["pixel_rect"]
+        if zoom_width <= 0 or zoom_height <= 0:
+            return
+        drawrect(config.pixel_canvas, config.color, (zx0,zy0),
+                 (zx0+zoom_width-1, zy0+zoom_height-1), xormode=True, handlesymm=False)
 
     def drag(self, coords, buttons):
         self.move(coords)
@@ -1897,7 +1975,13 @@ class DoClear(ToolActionMulti):
 
     def selectedMulti(self, attrs):
         config.brush.pen_down = False
-        config.pixel_canvas.fill(config.bgcolor);
+        fill_color = config.bgcolor
+        layer = config.layers.get()
+        if layer is not None and layer.kind == "user":
+            # Index 0 is transparent on user layers, so clearing must not
+            # paint the background color over the layers below.
+            fill_color = layer.transparent_index
+        config.pixel_canvas.fill(fill_color)
         config.toolbar.tool_id("text").action.cleartext()
 
 class DoSwatch(ToolAction):
@@ -2061,22 +2145,35 @@ class PalGadget(ToolGadget):
             if event.type == pygame.NOEVENT and not first_time:
                 event = config.xevent.wait()
 
+            if event.type == KEYDOWN:
+                config.toolbar.process_event(config.screen, event, config.get_mouse_pointer_pos)
+                if config.zoom.on:
+                    config.zoom.process_event(config.screen, event)
+                if event.key == K_ESCAPE:
+                    # cancel pick without changing color selection
+                    wait_for_mouseup = 0
+                    config.pick_canvas = None
+                    config.clear_pixel_draw_canvas()
+                    break
+
             mouseX, mouseY = config.get_mouse_pixel_pos(event, ignore_grid=True)
-            color_hover = config.pixel_canvas.get_at_mapped((mouseX,mouseY))
+            # Pick from the composite so transparent user layers do not hide
+            # the colors visible underneath them.
+            color_hover = config.layers.get_at_index((mouseX, mouseY))
             config.clear_pixel_draw_canvas()
             mouseXY = config.get_mouse_pointer_pos(event)
             config.draw_rgb_dropper(mouseXY, color_hover)
             if event.type == MOUSEMOTION and True in event.buttons and wait_for_mouseup:
                 if event.buttons[0]:
-                    config.color = config.pixel_canvas.get_at_mapped((mouseX, mouseY))
+                    config.color = color_hover
                 elif event.buttons[2]:
-                    config.bgcolor = config.pixel_canvas.get_at_mapped((mouseX, mouseY))
+                    config.bgcolor = color_hover
             elif event.type == MOUSEBUTTONDOWN:
                 color_picked = True
                 if event.button == 1:
-                    config.color = config.pixel_canvas.get_at_mapped((mouseX, mouseY))
+                    config.color = color_hover
                 elif event.button == 3:
-                    config.bgcolor = config.pixel_canvas.get_at_mapped((mouseX, mouseY))
+                    config.bgcolor = color_hover
             elif event.type == MOUSEBUTTONUP and wait_for_mouseup:
                 wait_for_mouseup -= 1
 

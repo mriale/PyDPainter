@@ -1,13 +1,15 @@
 #!/usr/bin/python3
 # vim: tabstop=8 expandtab shiftwidth=4 softtabstop=4
 
-import contextlib
+import contextlib, copy
 with contextlib.redirect_stdout(None):
     import pygame
     from pygame.locals import *
 
 import libs.gadget
 from libs.gadget import *
+
+import libs.cyclerender as cyclerender
 
 from libs.prim import *
 from libs.menureq import *
@@ -21,7 +23,11 @@ anim_filetype_list = np.array([
 ["ANBR", "Amiga IFF animbrush"],
 ["ANMB", "Amiga IFF animbrush"],
 ["GIF", "Animated GIF"],
+["ORA", "OpenRaster layered animation"],
 ])
+
+#Only GIF files trigger the scale chooser with the system file dialog.
+ANIM_SCALE_EXTENSIONS = (".gif",)
 
 def animation_set_config(config_in):
     global config
@@ -107,6 +113,207 @@ class PalKeyListGadget(ListGadget):
 
 
 
+def scale_detached_frames(anim, cfg, factor):
+    """Scale every frame of a detached animation config in place.
+
+    Anim brushes are built from brush images rather than from the live
+    animation, so they cannot use Animation.scaled_save_config().  Page
+    fields on cfg are updated as well so the GIF/IFF writers and layer
+    flattening both see the scaled dimensions.
+    """
+    if factor <= 1 or not anim.frame:
+        return
+    w, h = anim.frame[0].image.get_size()
+    sw, sh = w * factor, h * factor
+    cfg.pixel_width, cfg.pixel_height = sw, sh
+    cfg.screen_width, cfg.screen_height = sw, sh
+    cfg.symm_center = (sw // 2, sh // 2)
+    sm = copy.copy(cfg.sm)
+    sm.x, sm.y = sw, sh
+    sm.max_x, sm.max_y = sw, sh
+    cfg.sm = sm
+    for frame in anim.frame:
+        if frame.image is None:
+            continue
+        scaled = cfg._resize_surface(frame.image, sw, sh, True)
+        frame.image = scaled
+        if frame.layers is not None:
+            frame.layers.set("canvas", scaled, priority=1, kind="canvas")
+            frame.layers.config = cfg
+    cfg.pixel_canvas = anim.frame[0].image
+    cfg.layers = anim.frame[0].layers
+
+
+def remap_surface_to_palette(img, src_pal, dest_pal, keep_transparent_index=False):
+    """Re-quantize *img* from *src_pal* to *dest_pal* keeping its colors.
+
+    A frame's layer surfaces may be carrying the palette of the last frame
+    that was displayed, so interpret their indices with the frame's own
+    palette.  Blitting an 8-bit image directly would use the surface palette,
+    which is why the indices are copied into a temporary surface first.
+    Index 0 is the transparent color on user layers, so optionally keep those
+    pixels at index 0 in the remapped image.
+    """
+    if img is None or not isinstance(img, pygame.Surface):
+        return img
+
+    transparent_pixels = None
+    if img.get_bytesize() == 1:
+        indices = pygame.surfarray.array2d(img)
+        keyed = pygame.Surface(img.get_size(), 0, 8)
+        keyed.set_palette(src_pal)
+        arr = pygame.surfarray.pixels2d(keyed)
+        arr[:] = indices
+        del arr
+
+        src = pygame.Surface(img.get_size(), 0, 24)
+        src.blit(keyed, (0, 0))
+        if keep_transparent_index:
+            transparent_pixels = indices == 0
+    else:
+        src = img
+
+    out = convert8(src, dest_pal)
+    if transparent_pixels is not None:
+        arr = pygame.surfarray.pixels2d(out)
+        try:
+            arr[transparent_pixels] = 0
+        finally:
+            del arr
+    out.set_palette(dest_pal)
+    return out
+
+
+def _surface_palette(pal):
+    """Palette padded to 256 entries for pygame surfaces."""
+    pal = list(pal)
+    if len(pal) < 256:
+        pal.extend([pal[0]] * (256 - len(pal)))
+    return pal
+
+
+def _build_cycle_frames(cfg, scale=1, num_frames=None, delay=None):
+    """Build Frame objects that render the active color ranges.
+
+    The cycles are baked into each frame's pixel indices instead of rotating
+    a per-frame palette.  All frames share the picture's original palette, so
+    the resulting animation has a global palette and GIF/IFF writers can use
+    frame differencing instead of writing a palette for every frame.
+    """
+    plan = cyclerender.compute_cycle_plan(cfg)
+    if not plan["ranges"]:
+        raise ValueError("No active color ranges to render")
+
+    if num_frames is None:
+        num_frames = plan["frames"]
+    num_frames = max(1, min(int(num_frames), cyclerender.CYCLE_MAX_FRAMES))
+    if delay is None:
+        delay = plan["delay"]
+    delay = max(1, int(delay))
+
+    src = cfg.layers.get_flattened(exclude=["R"])
+    w, h = src.get_size()
+    sw, sh = w * scale, h * scale
+    base_pal = list(cfg.pal)
+    base_truepal = list(cfg.truepal)
+
+    frames = []
+    for i in range(num_frames):
+        img = cfg._resize_surface(src, sw, sh, True) if scale > 1 else src.copy()
+        if i > 0:
+            lut = cyclerender.cycle_index_lut(cfg, plan, i)
+            pixels = pygame.surfarray.pixels2d(img)
+            try:
+                pixels[:] = lut[pixels]
+            finally:
+                del pixels
+        img.set_palette(base_pal)
+        layers = cfg.new_layer_stack(img)
+        # Only the first frame needs a full rewrite when saving; later frames
+        # differ only in the cycled indices and can use frame compression.
+        frame = Frame(img, delay=delay, pal=base_pal, truepal=base_truepal,
+                      is_pal_key=(i == 0), layers=layers)
+        frame.loadpal = list(cfg.loadpal)
+        frames.append(frame)
+    return frames, sw, sh
+
+
+def build_cycle_animation(cfg, scale=1, num_frames=None, delay=None):
+    """Return a new Animation built from the current picture's color cycle."""
+    frames, sw, sh = _build_cycle_frames(cfg, scale, num_frames, delay)
+    anim = Animation()
+    anim.frame = frames
+    anim.num_frames = len(frames)
+    anim.curr_frame = 1
+    anim.frame_rate = max(1, 60 // frames[0].delay)
+    anim.global_palette = True
+    return anim
+
+
+def build_cycle_save_config(cfg, scale=1, num_frames=None, delay=None):
+    """Return a detached config whose anim is ready for save_gif_anim()."""
+    save_config = copy.copy(cfg)
+    frames, sw, sh = _build_cycle_frames(save_config, scale, num_frames, delay)
+    save_config.anim = Animation()
+    save_config.anim.frame = frames
+    save_config.anim.num_frames = len(frames)
+    save_config.anim.curr_frame = 1
+    save_config.anim.frame_rate = max(1, 60 // frames[0].delay)
+    save_config.anim.global_palette = True
+    save_config.pixel_canvas = frames[0].image
+    save_config.layers = frames[0].layers
+    save_config.pixel_width = sw
+    save_config.pixel_height = sh
+    save_config.screen_width = sw
+    save_config.screen_height = sh
+    save_config.symm_center = (sw // 2, sh // 2)
+    save_config.pal = list(frames[0].pal)
+    save_config.truepal = list(frames[0].truepal)
+    sm = copy.copy(cfg.sm)
+    sm.x = sw
+    sm.y = sh
+    sm.max_x = sw
+    sm.max_y = sh
+    save_config.sm = sm
+    return save_config
+
+
+def save_cycle_gif(filename, scale=1, status_func=None):
+    """Ask for cycle settings, render, and save an animated GIF.
+
+    Returns True when a file was written, False when the requestor was
+    canceled.  Raises ValueError when no color ranges are active.  A progress
+    requestor is shown for the save unless the caller supplies status_func.
+    """
+    global progress_req
+    plan = cyclerender.compute_cycle_plan(config)
+    if not plan["ranges"]:
+        raise ValueError("No active color ranges to render")
+    # The Picture Save requestor already supplied the scale factor, so don't
+    # ask for it a second time here.
+    result = cyclerender.cycle_settings_req(config.pixel_req_canvas, config, plan, show_scale=False)
+    if result is None:
+        return False
+    num_frames, delay = result
+
+    progress = None
+    if status_func is None:
+        progress = open_progress_req(config.pixel_req_canvas, "Saving...")
+        progress_req = progress
+        status_func = load_progress_anim
+
+    try:
+        status_func(0.0)
+        save_config = build_cycle_save_config(config, scale, num_frames, delay)
+        libs.picio.save_gif_anim(filename, save_config, status_func=status_func)
+    finally:
+        if progress is not None:
+            close_progress_req(progress)
+            progress_req = None
+
+    return True
+
+
 class Frame:
     def __init__(self, image=None, delay=3, pal=None, truepal=None, is_pal_key = False, layers=None):
         self.image = image
@@ -159,6 +366,7 @@ class Animation:
         self.iter_progress_req = None
         self.iter_len = 0
         self.iter_prev_time = 0
+        self.update_menu_state()
 
     def iter_progress_anim(self, percent):
         curr_time = pygame.time.get_ticks()
@@ -192,11 +400,17 @@ class Animation:
     def save_curr_frame(self):
         f = self.curr_frame-1
         config.clear_pixel_draw_canvas()
-        self.frame[f].image = config.pixel_canvas.copy()
-        self.frame[f].pal = list(config.pal)
-        self.frame[f].truepal = list(config.truepal)
-        self.frame[f].loadpal = list(config.loadpal)
-        self.frame[f].layers = config.layers.copy()
+        frame = self.frame[f]
+        config.ensure_frame_layers(frame)
+        # Adopt the live stack: the frame and the editor share the same
+        # layer surfaces, so no copies are needed when switching frames.
+        frame.layers = config.layers
+        canvas = frame.layers.get("canvas")
+        if canvas is not None and isinstance(canvas.image, pygame.Surface):
+            frame.image = canvas.image
+        frame.pal = list(config.pal)
+        frame.truepal = list(config.truepal)
+        frame.loadpal = list(config.loadpal)
 
     def show_curr_frame(self, doAction=True):
         if self.curr_frame > self.num_frames:
@@ -204,17 +418,25 @@ class Animation:
         elif self.curr_frame < 1:
             self.curr_frame = 1
         f = self.curr_frame-1
-        if self.frame[f].image == None:
-            config.pixel_canvas.fill(config.bgcolor);
+        frame = self.frame[f]
+        if frame.image == None:
+            frame.image = pygame.Surface((config.pixel_width, config.pixel_height), 0, 8)
+            frame.image.set_palette(frame.pal)
+            frame.image.fill(config.bgcolor)
         else:
-            self.frame[f].image.set_palette(self.frame[f].pal)
-            config.set_all_palettes(self.frame[f].pal)
-            config.pal = list(self.frame[f].pal)
-            config.truepal = list(self.frame[f].truepal)
-            config.loadpal = list(self.frame[f].loadpal)
-            config.pixel_canvas = self.frame[f].image.copy()
-            config.layers = self.frame[f].layers.copy()
-            config.stencil.reframe(config.pixel_canvas)
+            frame.image.set_palette(frame.pal)
+            config.set_all_palettes(frame.pal)
+            config.pal = list(frame.pal)
+            config.truepal = list(frame.truepal)
+            config.loadpal = list(frame.loadpal)
+
+        frame.layers = config.ensure_frame_layers(frame)
+        config.layers = frame.layers
+        config.proj[config.proj_index].layers = config.layers
+        name = frame.layers.current_layer_name
+        if not config.select_layer(name):
+            config.select_layer("canvas")
+        config.stencil.reframe(config.pixel_canvas)
 
         framestr = f"{self.curr_frame}/{self.num_frames}"
         framestr = ((9-len(framestr)) * " ") + framestr
@@ -222,10 +444,20 @@ class Animation:
         config.animtoolbar.tool_id("frameslider").maxvalue = self.num_frames
         config.animtoolbar.tool_id("frameslider").value = self.curr_frame-1
 
+        self.update_menu_state()
+
         config.clear_undo()
         config.save_undo()
         if doAction:
             config.doKeyAction()
+
+    def update_menu_state(self):
+        if config is not None and hasattr(config, "menubar") and config.menubar is not None:
+            anim_menu = config.menubar.menu_id("anim")
+            if anim_menu is not None:
+                save_item = anim_menu.menu_id("save")
+                if save_item is not None:
+                    save_item.enabled = self.num_frames > 1
 
     def convert_animbrush(self, config):
         self.frame = list()
@@ -233,7 +465,7 @@ class Animation:
         self.global_palette = True
         for bframe in config.brush.frame:
             frame = Frame(bframe.image.copy())
-            frame.layers.set("canvas", bframe.image.copy())
+            frame.layers.set("canvas", bframe.image.copy(), priority=1, kind="canvas")
             frame.layers.config = config
             self.frame.append(frame)
             self.num_frames += 1
@@ -402,19 +634,133 @@ class Animation:
     def ask_apply_multi(self, name):
         return self.ask_apply_multi_req(config.pixel_req_canvas, name)
 
+    def downscale_frames(self, factor):
+        """Shrink every loaded frame (and its layers) for a scaled import."""
+        if factor <= 1 or not self.frame:
+            return
+        for frame in self.frame:
+            if frame.image is not None:
+                frame.image = libs.picio.downscale_pic(frame.image, factor)
+            if frame.layers is not None:
+                for layer in list(frame.layers.layers.values()):
+                    if isinstance(layer.image, pygame.Surface):
+                        layer.image = libs.picio.downscale_pic(layer.image, factor)
+                canvas = frame.layers.get("canvas")
+                if canvas is not None and isinstance(canvas.image, pygame.Surface):
+                    frame.image = canvas.image
+        config.pixel_canvas = self.frame[0].image
+
+    def scaled_save_config(self, factor):
+        """Return a detached config whose frames are scaled for export."""
+        save_config = copy.copy(config)
+        save_config.anim = Animation()
+        frames = []
+        for frame in self.frame:
+            if frame.layers is not None:
+                src = frame.layers.get_flattened(exclude=["R"])
+            else:
+                src = frame.image
+            if src is None:
+                continue
+            w, h = src.get_size()
+            scaled = save_config._resize_surface(src, w*factor, h*factor, True)
+            layers = save_config.new_layer_stack(scaled)
+            # Flattening this stack must use the scaled page size, not the
+            # live document's config (see LayerStack.get_page_size).
+            layers.config = save_config
+            newframe = Frame(scaled, delay=frame.delay, pal=frame.pal,
+                             truepal=frame.truepal, is_pal_key=frame.is_pal_key,
+                             layers=layers)
+            newframe.loadpal = list(frame.loadpal)
+            frames.append(newframe)
+        if not frames:
+            return save_config
+        save_config.anim.frame = frames
+        save_config.anim.num_frames = len(frames)
+        save_config.anim.curr_frame = min(self.curr_frame, len(frames))
+        save_config.anim.frame_rate = self.frame_rate
+        save_config.anim.global_palette = self.global_palette
+        save_config.pixel_canvas = frames[0].image
+        save_config.layers = frames[0].layers
+        save_config.pixel_width, save_config.pixel_height = frames[0].image.get_size()
+        save_config.screen_width = save_config.pixel_width
+        save_config.screen_height = save_config.pixel_height
+        save_config.symm_center = (save_config.pixel_width // 2,
+                                   save_config.pixel_height // 2)
+        sm = copy.copy(config.sm)
+        sm.x = save_config.pixel_width
+        sm.y = save_config.pixel_height
+        sm.max_x = save_config.pixel_width
+        sm.max_y = save_config.pixel_height
+        save_config.sm = sm
+        return save_config
+
+    def render_cycle(self, scale=1, num_frames=None, delay=None, ask=True):
+        """Replace the current animation with one rendered from color cycling.
+
+        Every frame keeps the picture's global palette; the cycling is baked
+        into the frame's pixel indices instead.  ``ask`` shows the frame/delay
+        requestor first.
+        """
+        # Start from the original palette and stop the live cycling timers so
+        # they can't rotate config.pal underneath the rendered frames.
+        config.stop_cycling()
+        plan = cyclerender.compute_cycle_plan(config)
+        if not plan["ranges"]:
+            raise ValueError("No active color ranges to render")
+        if ask:
+            result = cyclerender.cycle_settings_req(config.pixel_req_canvas, config, plan)
+            if result is None:
+                return False
+            num_frames, delay, scale = result
+
+        new_anim = build_cycle_animation(config, scale, num_frames, delay)
+        self.frame = new_anim.frame
+        self.num_frames = new_anim.num_frames
+        self.curr_frame = 1
+        self.curr_frame_bak = 1
+        self.frame_rate = new_anim.frame_rate
+        self.global_palette = new_anim.global_palette
+        self.playing = False
+        self.play_loop = False
+        self.play_ping_pong = False
+        self.play_reverse = False
+        self.currdir = 0
+        self.repeat = False
+        self.frame_bookmark = -1
+        self.iter_frames = []
+
+        w, h = self.frame[0].image.get_size()
+        config.pixel_width, config.pixel_height = w, h
+        config.screen_width, config.screen_height = w, h
+        config.pixel_canvas = self.frame[0].image
+        config.layers = self.frame[0].layers
+        config.initialize_surfaces()
+        self.show_curr_frame()
+        return True
+
     def open_file(self):
         global progress_req
         config.stop_cycling()
-        filename = file_req(config.pixel_req_canvas, "Open Animation", "Open", config.filepath, config.filename)
+        filename, scale = file_req(config.pixel_req_canvas, "Open Animation", "Open", config.filepath, config.filename, scale=True, scale_extensions=ANIM_SCALE_EXTENSIONS)
         if filename != (()) and filename != "":
             progress_req = open_progress_req(config.pixel_req_canvas, "Loading...")
             try:
                 config.pixel_canvas = libs.picio.load_pic(filename, config, status_func=load_progress_anim, is_anim=True)
+                if scale > 1:
+                    # load_pic() replaces config.anim when another animation
+                    # is already open, so scale the animation it just loaded.
+                    config.anim.downscale_frames(scale)
+                    w, h = config.pixel_canvas.get_size()
+                    sm = config.display_info.match_resolution(w, h)
+                    if sm is not None:
+                        config.display_mode = sm.mode_id
                 config.bgcolor = 0
                 config.color = 1
                 close_progress_req(progress_req)
                 config.truepal = list(config.pal)
                 config.pal = config.unique_palette(config.pal)
+                config.layers_loaded = True
                 config.initialize_surfaces()
                 config.filepath = os.path.dirname(filename)
                 config.filename = filename
@@ -427,18 +773,25 @@ class Animation:
     def import_frames(self):
         global progress_req
         config.stop_cycling()
-        filename = file_req(config.pixel_req_canvas, "Import Frames", "Open", config.filepath, config.filename)
+        filename, scale = file_req(config.pixel_req_canvas, "Import Frames", "Open", config.filepath, config.filename, scale=True)
         if filename != (()) and filename != "":
             config.stencil.clear()
             config.stencil.free()
             progress_req = open_progress_req(config.pixel_req_canvas, "Loading...")
             try:
                 config.pixel_canvas = libs.picio.load_pic(filename, config, status_func=load_progress_anim, import_frames=True)
+                if scale > 1:
+                    config.anim.downscale_frames(scale)
+                    w, h = config.pixel_canvas.get_size()
+                    sm = config.display_info.match_resolution(w, h)
+                    if sm is not None:
+                        config.display_mode = sm.mode_id
                 config.bgcolor = 0
                 config.color = 1
                 close_progress_req(progress_req)
                 config.truepal = list(config.pal)
                 config.pal = config.unique_palette(config.pal)
+                config.layers_loaded = True
                 config.initialize_surfaces()
                 config.filepath = os.path.dirname(filename)
                 config.filename = filename
@@ -452,7 +805,7 @@ class Animation:
         global progress_req
         config.stop_cycling()
         config.stencil.enable = False
-        filename = file_req(config.pixel_req_canvas, "Export Frames", "Save", config.filepath, config.filename, filetype_list=libs.menus.pic_filetype_list)
+        filename, scale = file_req(config.pixel_req_canvas, "Export Frames", "Save", config.filepath, config.filename, filetype_list=libs.menus.pic_filetype_list, scale=True)
         if filename != (()) and filename != "":
             progress_req = open_progress_req(config.pixel_req_canvas, "Saving...")
             matches = re.fullmatch(r"^(.*?)([0-9]*)\.([^.]+)$", filename)
@@ -467,7 +820,17 @@ class Animation:
                 for i in range(0, self.num_frames):
                     load_progress_anim(self.curr_frame / self.num_frames)
                     frame_filename = file_root + ("%04d"%i) + "." + file_ext
-                    libs.picio.save_pic(frame_filename, config)
+                    frame_config = copy.copy(config)
+                    canvas = config.layers.get_flattened(exclude=["R"])
+                    if scale > 1:
+                        w, h = canvas.get_size()
+                        canvas = frame_config._resize_surface(canvas, w*scale, h*scale, True)
+                        frame_config.pixel_width = w*scale
+                        frame_config.pixel_height = h*scale
+                        frame_config.screen_width = w*scale
+                        frame_config.screen_height = h*scale
+                    frame_config.pixel_canvas = canvas
+                    libs.picio.save_pic(frame_filename, frame_config)
                     self.next_frame()
                     self.show_curr_frame(doAction=False)
             except Exception as ex:
@@ -482,11 +845,12 @@ class Animation:
         config.stop_cycling()
         config.stencil.enable = False
         self.save_curr_frame()
-        filename = file_req(config.pixel_req_canvas, "Save Animation", "Save", config.filepath, config.filename, filetype_list=anim_filetype_list)
+        filename, scale = file_req(config.pixel_req_canvas, "Save Animation", "Save", config.filepath, config.filename, filetype_list=anim_filetype_list, scale=True, scale_extensions=ANIM_SCALE_EXTENSIONS)
         if filename != (()) and filename != "":
             progress_req = open_progress_req(config.pixel_req_canvas, "Saving...")
             try:
-                libs.picio.save_anim(filename, config, status_func=load_progress_anim, overwrite=True)
+                save_config = self.scaled_save_config(scale) if scale > 1 else config
+                libs.picio.save_anim(filename, save_config, status_func=load_progress_anim, overwrite=True)
 
                 close_progress_req(progress_req)
                 config.filepath = os.path.dirname(filename)
@@ -699,6 +1063,49 @@ class Animation:
         list_itemsg.frame_work = frame_work
         list_itemsg.need_redraw = True
 
+    def remap_frame_palette(self, frame, new_pal):
+        """Remap every image owned by a frame from its old palette to new_pal.
+
+        Frames are drawn from their layer stacks, so replacing only
+        frame.image (as the old code did) left the visible canvas using the
+        old palette indices.  Remap the layer images as well and keep
+        frame.image pointed at the canvas pixel data the editor uses.
+        """
+        old_pal = frame.pal
+        if frame.layers is not None:
+            for name in frame.layers.names():
+                layer = frame.layers.get(name)
+                if layer is None or not isinstance(layer.image, pygame.Surface):
+                    continue
+                keep_zero = layer.kind == "user"
+                layer.image = remap_surface_to_palette(
+                    layer.image, old_pal, new_pal, keep_zero)
+
+        canvas = frame.layers.get("canvas") if frame.layers is not None else None
+        if canvas is not None and isinstance(canvas.image, pygame.Surface):
+            frame.image = canvas.image
+        elif frame.image is not None:
+            frame.image = remap_surface_to_palette(frame.image, old_pal, new_pal)
+
+    def apply_pal_keyframes(self, frame_work, remap=True):
+        """Commit the palettes edited by the Color Keyframes requestor."""
+        num_key_frames = 0
+        for i, af in enumerate(config.anim.frame):
+            fw = frame_work[i]
+            if fw.is_pal_key:
+                num_key_frames += 1
+            if remap and fw.pal != af.pal:
+                self.remap_frame_palette(af, fw.pal)
+            else:
+                pal = _surface_palette(fw.pal)
+                if af.image is not None:
+                    af.image.set_palette(pal)
+                if af.layers is not None:
+                    af.layers.set_palette(pal)
+            af.pal = fw.pal
+            af.truepal = fw.truepal
+            af.is_pal_key = fw.is_pal_key
+        config.anim.global_palette = num_key_frames == 1
 
     def pal_keyframe_list_req(self, screen):
         req = str2req("Color Keyframes", """
@@ -792,25 +1199,8 @@ Frame Colors
                     frame_work = list_itemsg.frame_work
 
                     if ge.gadget.label == "OK":
-                        num_key_frames = 0
                         #copy frame_work palettes into frame
-                        for i in range(0,config.anim.num_frames):
-                            fw = frame_work[i]
-                            af = config.anim.frame[i]
-                            if fw.is_pal_key:
-                                num_key_frames += 1
-                            if remap and fw.pal != af.pal:
-                                af.image.set_palette(af.pal)
-                                af.image = convert8(af.image.convert(), fw.pal)
-                            else:
-                                af.image.set_palette(fw.pal)
-                            af.pal = fw.pal
-                            af.truepal = fw.truepal
-                            af.is_pal_key = fw.is_pal_key
-                        if num_key_frames == 1:
-                            config.anim.global_palette = True
-                        else:
-                            config.anim.global_palette = False
+                        self.apply_pal_keyframes(frame_work, remap)
                         running = 0
                     elif ge.gadget.label == "Cancel":
                         running = 0

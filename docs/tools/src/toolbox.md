@@ -221,7 +221,11 @@ Right-click tool to resize nozzle size.
 
 Press the `SHIFT` key for a horizontal or vertical line constraint.
 
-Press the `CTRL` key to slow down the Airbrush flow rate. _Warning: This legacy keyboard shortcut can be overridden by the CTRL Pick Override Prefs._
+Press the `CTRL` key to slow down the Airbrush flow rate.
+
+Note: You can use an Airbrush style with Draw, Line and Curve Tools, with a decimal Flow parameter in the Brush Trails options. Click Airbrush and lower the numbers, even under 1. Try it !
+
+![Brush Trails with Airbrush](airbrush.png)
 
 ## Rectangle tool
 
@@ -347,7 +351,7 @@ However, there is one aspect of brush selection you should be aware of: if any p
 
 Press the `SHIFT` key during use for for a "square" constraint.
 
-Key: `b` ; hit again for Polygonal brush.
+Key: `b` ; hit again for Polygonal brush ; `B` recall last brush.
 
 ## Text tool
 
@@ -356,12 +360,11 @@ Key: `b` ; hit again for Polygonal brush.
 The Text tool lets you place text anywhere on the page. You can change the color of your text by choosing a different foreground color.
 To enter text on the page:
 
-1. Click the Text tool
+1. Click the Text tool.
 2. Move the cursor to the page and click where you want to start typing text. (This leaves the text cursor on the page.)
-3. Now type on the keyboard
-4. Press Enter to move to next line
-5. Click elsewhere to start again
-6. Press **ESC** or select another tool to exit the Text tool
+3. Now type on the keyboard or use `CTRL-V` or `SHIFT-Insert` to paste text from clipboard.
+5. Click elsewhere to start again.
+6. Press **ESC** or select another tool to exit the Text tool.
 
 The text will "wrap" around to the next line when it reaches the end of
 the line, or you can press Return to start a new line directly below the
@@ -376,7 +379,7 @@ Note, however, that if after entering a portion of text you click the cursor els
 If you right-click on the text tool, you'll access text options, including choosing a font.
 ![ChooseFont](choose-font.png)
 
-**AA** is depressed by default, for **anti-aliasing**. For a more pixelated effect, remove it. Please note that "bitmap" fonts are no longer a common standard, so don't hesitate to install some fonts on your system from these sites:
+**AA** is depressed by default, for **anti-aliasing**. For a more pixelated effect, unselect it. Please note that "bitmap" fonts are no longer a common standard, so don't hesitate to install some fonts on your system from these sites:
 
 * [Workbench Topaz](https://www.sblendorio.eu/Misc/TopazFont)
 * [Damien Guard fixed fonts](https://damieng.com/typography/)
@@ -387,15 +390,15 @@ Note the approximate height, and enter it in the **"Size"** field. 8 is a good d
 
 *ColorFont and AmigaFont are not yet supported.*  
 
-Key: `t`
+Key: `t`; `CTRL-V` or `SHIFT-Insert` to paste text from clipboard.
 
 ## Grid
 
 ![](t-grid.png)  
 
-The Grid constrains the action of **all painting tools**:
+The Grid constrains the action of **all painting tools** *even Draw or Fill tool !*:
 ![](grid.png)
-*V.2.1.0 added number spinners to increase/decreae value with a mouse click. Keep the mouse button down to change values faster.*
+*V.2.1.0 added number spinners to increase/decrease value with a mouse click. Keep the mouse button down to change values faster.*
 
 ### Size X,Y
 
@@ -414,13 +417,23 @@ Show a visual grid on the screen which you can resize and position with the mous
 ### From Brush
 This takes the current brush size and copies it to the grid size. It's very convenient to test the placement of your tiles (grabbed with [Brush](#brush-tool)) side by side effortlessly. Maybe use `Handle Corner` multiple times to handle the brush by the most convenient corner.
 
+### Iso
+Turn on **Iso** for an isometric grid. The effective X spacing is twice the **Size X** value, so every second row is shifted by **Size X** (half of that spacing). The visible grid is drawn as diamond-shaped cells with diagonal and vertical lines. Equal X and Y values give square-looking diamonds; use **Size X** twice **Size Y** for classic 2:1 isometric pixel art. Snapping follows the staggered rows as well.
+
+### Snap
+
+Turns grid snapping on or off without closing the requestor. This is the same setting as selecting or deselecting the Grid tool, so the Snap option and the Grid button always reflect the same state.
+
+### Visible Grid
+V. 2.3.0 introduces a <red>*new*</red> visible grid that is independent of the project and the selected legacy graphics capabilities. You can choose and try the **Color**, **Style** – Dotted or Solid – and even the transparency ,**Alpha**, of this visible grid lines. This Visible Grid is not part of the graphic project and will *not* be saved.
+
 ### Examples
 
-The grid can help you quickly draw geometric shapes, spritesheets templates, regular shapes and dot grids. Experiment with different tools, in conjunction with the `SHIFT` and `CTRL` keys!
+The grid can help you quickly draw geometric shapes, sprite sheets templates, regular shapes and dot grids. Experiment with different tools, in conjunction with the `SHIFT` and `CTRL` keys!
 
 ![](grid-example.png)
 
-Key: `g`
+Key: `g`; `G` for Grid Options; `CTRL-g` toggle Grid Visibility
 
 ## Symmetry
 
@@ -430,7 +443,7 @@ The Symmetry tool helps you paint symmetrical patterns around a
 central point or based on a tiling scheme. Symmetry works with **all tools**
 except Text and Brush Selector.
 
-There are two symmetry modes : **[Point](#point-symmetry)** and **[Tile](#tile-symmetry)**. Click the symmetry tool with the right mouse button to set parameters for each of the mode.  
+There are two symmetry modes : **[Point](#point-symmetry)** and **[Tile](#tile-symmetry)**. Click the symmetry tool with the right mouse button to set parameters for each of the mode. New in 2.3.0 : both requestors include a **Symmetry: Off/On** option. It turns symmetry off or on, exactly like clicking the Symmetry tool or pressing the `/` key.
 
 ### Point Symmetry
 
@@ -474,8 +487,7 @@ To reposition the central point of your symmetrical pattern:
 
 ![](tile.png)  
 
-Use Tile Symmetry to create 'tile' patterns. You can set the horizontal and vertical dimensions (in pixels) of the tile size. Tile is useful in creating fill patterns; once you've created your symmetrical pattern, set the [Grid](#grid) to the same spacing as the tiles to pick up exactly one tile as a
-brush.
+Use Tile Symmetry to create 'tile' patterns. You can set the horizontal and vertical dimensions (in pixels) of the tile size. Tile is useful in creating fill patterns; once you've created your symmetrical pattern, set the [Grid](#grid) to the same spacing as the tiles to pick up exactly one tile as a brush.
 
 *Tip: use Tiles in the spare screen (**`j`**) instead, as it fills up the screen very quickly.*
 
@@ -511,7 +523,7 @@ Keys: `>` / `<`
 
 Reverses the last painting action. Thanks to the huge memory capacity of modern computers, PyDPainter allows **up to 20 undos!**
 
-Right-clicking or uppecase `U` "undoes" previous undos.
+Right-clicking or uppercase `U` "undoes" previous undos.
 
 Keys: `u` / `U`
 
@@ -527,16 +539,16 @@ Key: `K` <= uppercase
 
 ## Color Swatch
 
-You see a zone below the Undo and CLR button and above the color palette : a rectange with a large dot in the center. The dot is always displaying the **Foreground color**. The rectangle is always of the color of the **Background color**.
+You see a zone below the Undo and CLR button and above the color palette : a rectangle with a large dot in the center. The dot is always displaying the **Foreground color**. The rectangle is always of the color of the **Background color**.
 ![](color-swatch.png)
 
 ### Foreground Color
 
-The **foreground** color is the color used for all drawing tools with the LEFT mouse button... like lines, shapes, text in default Color mode, etc. It's the default fill color for the [Fill tool](#fill-tool) too, if no other Fill Type have been selected. The color palette belows, have the **foreground** color, cream by default, displayed inside a white outline.
+The **foreground** color is the color used for all drawing tools with the LEFT mouse button... like lines, shapes, text in default Color mode, etc. It's the default fill color for the [Fill tool](#fill-tool) too, if no other Fill Type have been selected. The color palette below, have the **foreground** color, cream by default, displayed inside a white outline.
 
 ### Background Color
 
-By default, on a new PydPainter projet, the **Background** color is black.
+By default, on a new PydPainter project, the **Background** color is black.
 All drawing tools can use this color to ERASE or as a secondary color using the RIGHT mouse button. The [Fill tool](#fill-tool) can always fill with that color too, whatever Fill type is on. Just RIGHT-click with Fill tool selected.
 
 [Clear tool](#clear-canvas) use the current background color as its color to clear the current screen.
@@ -555,7 +567,7 @@ The mouse pointer changes to a pipette with a information bubble displaying the 
 *Note: This does not modify the color palette - it only chooses which color from the palette you paint with. If you need to modify a color in the palette, use Palette (below).*
 
 ### Palette
-You have quick access to [Palette](../../menus/src/palette.md) editor, using either of the methods below:
+You have quick access to [Palette](palette.md) editor, using either of the methods below:
 - RIGHT click on the foreground or background color on the Color Swatch.
 It open the **Palette** windows.
 - hit `P`

@@ -7,6 +7,7 @@ _Note : PyDPainter aims to implement all the animation features from the Amiga v
 - [**General principles**](#general-principles)
 - [Open...](#open)
 - [Save...](#save)
+  - [Scale factor](#scale-factor)
 - [Move...](#move)
 - [Frames](#frames)
   - [Import...](#import)
@@ -49,6 +50,7 @@ https://www.randelshofer.ch/animations/amiga.html
 This loads an animation in the following formats:
 - Animated Gif (2 to 256 colors)
 - ANIM5 (Amiga), from 2 to 256 colors
+- ORA (OpenRaster), with all [layers](effect.md#layers). New in 2.3.0
 - _coming soon:_ ANIM8 (Amiga), from 2 to 256 colors
 
 _Note that since the Amiga doesn't need the .anim file extension to recognize a file, you may come across ANIM files with no extension._
@@ -65,9 +67,19 @@ This button lets you create a directory without switching to your file manager. 
 PyDPainter allows you to save your animations in the following formats:
 - Animated Gif (2 to 256 colors)
 - ANIM5 (Amiga), from 2 to 256 colors
+- ORA (OpenRaster), with all [layers](effect.md#layers). New in 2.3.0
 - _coming soon:_ ANIM8 (Amiga), from 2 to 256 colors
 
+> **About ORA animations:** the ORA format has no standard way to store an animation. **PyDPainter** saves animations in a way that plays back in GIMP. Other programs may only read the layers: Novaboard loads the file but does not split it into frames, and Krita imports only the layers, without animation.
+
 _There's no such thing as a "work project", this saving only includes frames. So don't forget to save your draft page (j) as an image and the brushes you've used. in the_ `Brush / Save as` _Menu._
+
+### Scale factor
+The built-in file requestor's `Scale: [1x~2x~4x~6x]` row is available on **Anim / Open...**, **Anim / Save...**, **Frames / Import...**, **Frames / Export...**, **Anim Brush / Open...**, and **Anim Brush / Save...**:
+
+- On the Open and Import requestors, every imported frame is shrunk by the chosen factor with nearest-neighbor sampling. For example, `4x` turns 1920x1080 frames into 480x270 frames.
+- On the Save and Export requestors, a scaled copy of every frame is exported and the open animation or brush keeps its original size. Frame delays, palette keys, and global/local palette settings are preserved.
+- When **Sys File Dialog** is enabled in Prefs, a small chooser asks for the factor after a `.png`, `.gif`, `.jpg`, or `.jpeg` file is picked. For animation requestors, only `.gif` triggers the chooser; `.anim`, `.anbr`, `.anmb`, and other formats use 1x.
 
 ## Move...
 
@@ -86,6 +98,8 @@ You can, for example, load frame-by-frame renderings from other software, such a
 
 PyDPainter can handle up to 9999 frames, but it can become very slow with that many frames.
 
+The [scale factor](#scale-factor) row downscales all imported frames by the chosen factor.
+
 ### Export...
 
 Exports all frames of the animation as a numbered sequence of still images in the following formats:
@@ -97,6 +111,16 @@ Exports all frames of the animation as a numbered sequence of still images in th
 - PNG (popular modern format)
 
 It's best to export images into their own folder using the `Make Dir` button to avoid having hundreds of numbered files mixed in with others in a directory.
+
+The [scale factor](#scale-factor) row writes each exported image as a scaled copy without changing the open animation.
+
+### Render Cycle
+
+Converts the current picture into an animation by stepping its active [color ranges](../../tools/src/palette.md). Every frame keeps the picture's global palette; the cycling is rendered by changing the pixel indices in each frame, producing a color-cycling animation that can be saved and played like any other.
+
+A requestor asks for the number of frames, the frame delay and a 1x/2x/4x/6x scale factor. Defaults are computed from the active ranges so one full cycle is rendered at approximately its live speed. If the picture has no active color ranges, nothing is changed.
+
+Because all frames share one palette, exported GIFs and IFF ANIMs use frame differencing instead of a local palette per frame, which keeps files smaller. The page size matches the current picture. Use [Picture / Save as...](picture.md#save-as) with the `Cycle GIF` toggle to write a cycling GIF directly without replacing the open picture.
 
 ### Set #...
 Sets the number of frames.  
@@ -126,30 +150,30 @@ This speed can be global (for the whole animation) or local (the animation can s
 
 ### Previous
 Go back to the previous frame (if you're at frame 20, go back to 19).<br>
-Keys `1` or `PageUp`
+Keys: `1` or `PageUp`
 
 ### Next
 
 Go to next frame (if you're at frame 20, go to 21).<br>
-Keys `2` or `PageDown`
+Keys: `2` or `PageDown`
 
 ### Go to...
 
-Goes directly to the frame number you specify. If this number is greater than the total number of frames defined by [Set #...](#set), this just takes you to the last frame.<br>
-Key `3`
+Goes directly to the frame number you specify. If this number is greater than the total number of frames defined by [Set #...](#set-), this just takes you to the last frame.<br>
+Key: `3`
 
 ### Play
 Plays the animation in a loop. When it reaches the last frame, it starts again without interruption.<br>
-Key `4`<br>
+Key: `4`<br>
 Hit `ESC` or `SPACE` to stop.
 
 ### Play once
 Plays the animation once. Once it reaches the last frame, it stops.<br>
-Key `5`
+Key: `5`
 
 ### Ping-Pong
 Play the animation in the normal direction (from the first to the last frame), then in the opposite direction, and start again.<br>
-Key `6`
+Key: `6`
 
 ## Anim Brush
 
@@ -196,6 +220,8 @@ colors, you have some options:
 
 _Note that since the Amiga doesn't need the file extensions to recognize a file, you may come across ANIM or anim brush files with no extension._
 
+The [scale factor](#scale-factor) row downscales every loaded anim brush frame by the chosen factor.
+
 ### Anim Brush/Save...
 
 PyDPainter allows you to save your anim brushes in the following formats:
@@ -209,6 +235,8 @@ PyDPainter allows you to save your anim brushes in the following formats:
 - ANBR or ANIB (IFF anim brushes on Amiga)
   - 2 to 256 colors
   - transparency supported
+
+The [scale factor](#scale-factor) row exports a scaled copy of every anim brush frame; the open brush is unchanged.
 
 _Note: you must have a brush with more than one frame to save it as an anim brush.
 To save a brush with a single frame, use the [Brush menu Save](brush.md#save-as)._
@@ -226,7 +254,7 @@ Step-by-step operation:
 5. Release the button.
 6. This area is now captured from each frame in the animation into your new anim brush.
 
-Key `alt-b`
+Key: `ALT-b`
 
 ### Anim Brush/Grab Grid...
 
@@ -234,7 +262,7 @@ The **Grab Grid** menu option creates an anim brush from a series of cells in a
 grid that you select from the current picture.  This could be a sprite sheet or
 a similar series of images in a single picture.
 
-Hotkey: `alt-g`
+Key: `ALT-g`
 
 Choosing the **Animation/Anim Brush/Grab Grid...** menu option brings up this requestor:
 
@@ -342,12 +370,12 @@ right in forward, backward, and ping-pong modes:
 
 **Previous** moves the anim brush to the previous frame.
 
-Key `7`
+Key: `7`
 
 ### Anim Brush/Next
 
 **Next** moves the anim brush to the next frame.
 
-Key `8`
+Key: `8`
 
 ###### Documentation written by Stephane Anquetil

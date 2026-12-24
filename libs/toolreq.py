@@ -8,6 +8,7 @@ import libs.gadget
 from libs.gadget import *
 
 from libs.prim import *
+from libs.grid import *
 
 import contextlib
 with contextlib.redirect_stdout(None):
@@ -455,19 +456,25 @@ def place_grid(gcoords):
             point_placed = True
             wnew = int(abs(w))
             hnew = int(abs(h))
-            ret_coords = list([p0[0]%wnew, p0[1]%hnew, wnew, hnew, nx, ny])
+            wsnap = wnew * 2 if config.grid_iso else wnew
+            ret_coords = list([p0[0]%wsnap, p0[1]%hnew, wnew, hnew, nx, ny])
 
         config.clear_pixel_draw_canvas()
 
         pcx,pcy = p0
-        for x in range(0,nx+1):
-            drawline(config.pixel_canvas, 1,
-                (pcx+(x*w),pcy), (pcx+(x*w),pcy+(ny*h)),
-                xormode=True)
-        for y in range(0,ny+1):
-            drawline(config.pixel_canvas, 1,
-                (pcx+(nx*w),pcy+(y*h)), (pcx,pcy+(y*h)),
-                xormode=True)
+        if config.grid_iso:
+            weff = w * 2
+            for p0iso, p1iso in grid_iso_segments((pcx,pcy), (weff,h), nx, ny):
+                drawline(config.pixel_canvas, 1, p0iso, p1iso, xormode=True)
+        else:
+            for x in range(0,nx+1):
+                drawline(config.pixel_canvas, 1,
+                    (pcx+(x*w),pcy), (pcx+(x*w),pcy+(ny*h)),
+                    xormode=True)
+            for y in range(0,ny+1):
+                drawline(config.pixel_canvas, 1,
+                    (pcx+(nx*w),pcy+(y*h)), (pcx,pcy+(y*h)),
+                    xormode=True)
 
         config.menubar.title_right = str(pcx%w) + "," + str(pcy%h) + " " + str(w) + "x" + str(h)
         config.recompose()
@@ -1036,22 +1043,105 @@ Align:  [<>   ][^v   ]
 
     return
 
+class GridColorGadget(Gadget):
+    """
+    Gadget that displays a row of color swatches to choose
+    the color of the grid overlay
+    """
+    grid_colors = [(0,0,0), (85,85,85), (170,170,170), (255,255,255),
+                   (255,0,0), (255,255,0), (0,255,0), (0,255,255),
+                   (0,0,255), (255,0,255)]
+
+    def __init__(self, type, label, rect, value=None, maxvalue=None, id=None, enabled=True, minvalue=None):
+        super(GridColorGadget, self).__init__(type, label, rect, value, maxvalue, id, enabled, minvalue)
+        if type == Gadget.TYPE_CUSTOM and label == "#":
+            #find the swatch that matches the current grid color
+            self.value = -1
+            for i in range(len(self.grid_colors)):
+                if tuple(self.grid_colors[i]) == tuple(config.grid_color):
+                    self.value = i
+                    break
+
+    def draw(self, screen, font, offset=(0,0), fgcolor=(0,0,0), bgcolor=(160,160,160), hcolor=(208,208,224)):
+        if self.type == Gadget.TYPE_CUSTOM and self.label == "#":
+            if not self.need_redraw:
+                return
+            self.need_redraw = False
+            self.visible = True
+            x,y,w,h = self.rect
+            xo, yo = offset
+            self.offsetx = xo
+            self.offsety = yo
+            self.screenrect = (x+xo,y+yo,w+1,h)
+            #draw border and color swatches
+            pygame.draw.rect(screen, fgcolor, self.screenrect, 0)
+            numcolors = len(self.grid_colors)
+            color_width = w // numcolors
+            for i in range(numcolors):
+                swrect = (x+xo+1+i*color_width, y+yo+1, color_width-1, h-2)
+                pygame.draw.rect(screen, self.grid_colors[i], swrect, 0)
+                if i == self.value:
+                    #highlight the selected color
+                    pygame.draw.rect(screen, (255,255,255), (x+xo+i*color_width, y+yo, color_width+1, h), 1)
+        else:
+            super(GridColorGadget, self).draw(screen, font, offset, fgcolor, bgcolor, hcolor)
+
+    def process_event(self, screen, event, mouse_pixel_mapper):
+        ge = []
+        if self.type == Gadget.TYPE_CUSTOM and self.label == "#":
+            x,y = mouse_pixel_mapper()
+            if event.type == MOUSEBUTTONDOWN and event.button == 1 and \
+               self.pointin((x,y), self.screenrect):
+                numcolors = len(self.grid_colors)
+                i = (x - self.screenrect[0]) * numcolors // self.screenrect[2]
+                if i >= numcolors:
+                    i = numcolors - 1
+                if self.value != i:
+                    self.value = i
+                    self.need_redraw = True
+                    config.grid_color = tuple(self.grid_colors[i])
+                    ge.append(GadgetEvent(GadgetEvent.TYPE_GADGETUP, event, self))
+        else:
+            ge.extend(super(GridColorGadget, self).process_event(screen, event, mouse_pixel_mapper))
+        return ge
+
 def grid_req(screen):
     req = str2req("Grid", """
           X     Y
 Size:   ____~ ____~
 Offset: ____~ ____~
-[Visual][From Brush]
+[Visual][From Brush][Iso]
+
+Snap:    [Off~On]
+Visible: [Off~On]
+Style:   [Dotted~Solid]
+Color:   ##########
+Alpha:   ----------
 [Cancel][OK]
-""", "", mouse_pixel_mapper=config.get_mouse_pixel_pos, font=config.font)
+""", "#", mouse_pixel_mapper=config.get_mouse_pixel_pos, custom_gadget_type=GridColorGadget, font=config.font)
     req.center(screen)
     config.pixel_req_rect = req.get_screen_rect()
 
-    sizeXg = req.gadget_id("8_1")
-    sizeYg = req.gadget_id("14_1")
-    offsetXg = req.gadget_id("8_2")
-    offsetYg = req.gadget_id("14_2")
-    visualg = req.gadget_id("0_3")
+    sizeXg = req.find_gadget("Size:", 1)
+    sizeYg = req.find_gadget("Size:", 3)
+    offsetXg = req.find_gadget("Offset:", 1)
+    offsetYg = req.find_gadget("Offset:", 3)
+    visualg = req.find_gadget("Visual")
+    isog = req.find_gadget("Iso")
+    #retag the existing button as a toggle so its selected state is latched
+    #in value instead of the bool hover/press states
+    isog.type = Gadget.TYPE_TOGGLE
+    isog.value = 1 if config.grid_iso else 0
+    isog.state = 0
+    isog.need_redraw = True
+    snapoffg = req.find_gadget("Snap:", 1)
+    snapong = req.find_gadget("Snap:", 2)
+    offg = req.find_gadget("Visible:", 1)
+    ong = req.find_gadget("Visible:", 2)
+    dottedg = req.find_gadget("Dotted")
+    solidg = req.find_gadget("Solid")
+    colorg = req.find_gadget("#")
+    alphag = req.find_gadget("Alpha:", 1)
 
     sizeXg.value = str(config.grid_size[0])
     sizeXg.spinnerg.minvalue = 1
@@ -1061,92 +1151,177 @@ Offset: ____~ ____~
     offsetXg.numonly = True
     offsetYg.value = str(config.grid_offset[1])
     offsetYg.numonly = True
+    alphag.maxvalue = 256
+    alphag.scrolldelta = 8
+    alphag.value = config.grid_alpha
+
+    #set initial button states
+    snapong.state = 1 if config.grid_on else 0
+    snapoffg.state = 0 if config.grid_on else 1
+    ong.state = 1 if config.grid_visible else 0
+    offg.state = 0 if config.grid_visible else 1
+    dottedg.state = 1 if config.grid_style == GRID_DOTTED else 0
+    solidg.state = 0 if config.grid_style == GRID_DOTTED else 1
+
+    #save grid settings to restore if the requestor is canceled
+    grid_backup = (config.grid_size, config.grid_offset, config.grid_visible,
+                   config.grid_style, config.grid_color, config.grid_alpha,
+                   config.grid_on, config.grid_iso)
+
+    def get_grid_values():
+        """Read size and offset from the requestor, or None if invalid"""
+        try:
+            sx = int(sizeXg.value)
+            sy = int(sizeYg.value)
+            if sx > 0 and sy > 0:
+                return ((sx, sy), (int(offsetXg.value) % sx, int(offsetYg.value) % sy))
+        except ValueError:
+            pass
+        return None
 
     req.draw(screen)
     config.recompose()
 
     running = 1
+    canceled = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
 
         if event.type == KEYDOWN and event.key == K_ESCAPE:
-            running = 0 
+            running = 0
+            canceled = True
 
         for ge in gevents:
-            if ge.gadget.type == Gadget.TYPE_BOOL:
+            if ge.gadget.type in (Gadget.TYPE_BOOL, Gadget.TYPE_TOGGLE):
                 if ge.gadget.label == "OK" and not req.has_error():
-                    config.grid_size = (int(sizeXg.value), int(sizeYg.value))
-                    config.grid_offset = (int(offsetXg.value)%int(sizeXg.value), int(offsetYg.value)%int(sizeYg.value))
-                    if not config.grid_on:
-                        config.toolbar.click(config.toolbar.tool_id("grid"), MOUSEBUTTONDOWN)
-                    running = 0
+                    grid_values = get_grid_values()
+                    if grid_values != None:
+                        config.grid_size, config.grid_offset = grid_values
+                        running = 0
                 elif ge.gadget.label == "Cancel":
-                    running = 0 
+                    running = 0
+                    canceled = True
+                elif ge.gadget in [snapong, snapoffg]:
+                    config.grid_on = (ge.gadget == snapong)
+                elif ge.gadget in [ong, offg]:
+                    config.grid_visible = (ge.gadget == ong)
+                elif ge.gadget in [dottedg, solidg]:
+                    config.grid_style = GRID_DOTTED if ge.gadget == dottedg else GRID_SOLID
+                elif ge.gadget == isog:
+                    config.grid_iso = isog.value == 1
                 elif ge.gadget.label == "From Brush":
                     sizeXg.value = str(config.brush.rect[2])
                     sizeXg.need_redraw = True
                     sizeYg.value = str(config.brush.rect[3])
                     sizeYg.need_redraw = True
                 elif ge.gadget == visualg and not req.has_error():
-                    gcoords = place_grid((int(offsetXg.value)%int(sizeXg.value), int(offsetYg.value)%int(sizeYg.value), int(sizeXg.value), int(sizeYg.value)))
-                    offsetXg.value = str(gcoords[0])
-                    offsetXg.need_redraw = True
-                    offsetYg.value = str(gcoords[1])
-                    offsetYg.need_redraw = True
-                    sizeXg.value = str(gcoords[2])
-                    sizeXg.need_redraw = True
-                    sizeYg.value = str(gcoords[3])
-                    sizeYg.need_redraw = True
-                    req.draw(screen)
+                    grid_values = get_grid_values()
+                    if grid_values != None:
+                        (sizeX, sizeY), (offsetX, offsetY) = grid_values
+                        gcoords = place_grid((offsetX % sizeX, offsetY % sizeY, sizeX, sizeY))
+                        offsetXg.value = str(gcoords[0])
+                        offsetXg.need_redraw = True
+                        offsetYg.value = str(gcoords[1])
+                        offsetYg.need_redraw = True
+                        sizeXg.value = str(gcoords[2])
+                        sizeXg.need_redraw = True
+                        sizeYg.value = str(gcoords[3])
+                        sizeYg.need_redraw = True
+                        req.draw(screen)
+
+        #live-apply current settings so the grid preview updates
+        grid_values = get_grid_values()
+        if grid_values != None:
+            config.grid_size, config.grid_offset = grid_values
+        config.grid_alpha = alphag.value
 
         if not config.xevent.peek((KEYDOWN, KEYUP, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE)):
+            #update radio button states - only re-assert the selected one so
+            #that a button click between MOUSEBUTTONDOWN and MOUSEBUTTONUP is
+            #not interrupted
+            if config.grid_on:
+                snapong.state = 1
+            else:
+                snapoffg.state = 1
+
+            if config.grid_visible:
+                ong.state = 1
+            else:
+                offg.state = 1
+
+            if config.grid_style == GRID_DOTTED:
+                dottedg.state = 1
+            else:
+                solidg.state = 1
+
             req.draw(screen)
             config.recompose()
 
     config.pixel_req_rect = None
+
+    if canceled:
+        #restore the grid settings from before the requestor was opened
+        (config.grid_size, config.grid_offset, config.grid_visible,
+         config.grid_style, config.grid_color, config.grid_alpha,
+         config.grid_on, config.grid_iso) = grid_backup
+    else:
+        #keep the grid tool button in sync with the Snap setting
+        gridg = config.toolbar.tool_id("grid")
+        if (gridg.state != 0) != config.grid_on:
+            config.toolbar.click(gridg, MOUSEBUTTONDOWN)
+
     config.recompose()
 
     return
 
 def symmetry_tile_req(screen):
+    #keep this requestor the same size as the Point one
     req = str2req("Symmetry", """
 [Point ][ Tile ]
 
+Tile Size:
 Width:   ____
 Height:  ____
+
+Symmetry:[Off~On]
 [Cancel][OK]
 """, "", mouse_pixel_mapper=config.get_mouse_pixel_pos, font=config.font)
     req.center(screen)
     config.pixel_req_rect = req.get_screen_rect()
 
-    pointg = req.gadget_id("0_0")
-    tileg = req.gadget_id("8_0")
+    #the mode button labels include padding spaces
+    pointg = req.find_gadget("Point ")
+    tileg = req.find_gadget(" Tile ")
 
-    cyclicg = req.gadget_id("0_1")
-    mirrorg = req.gadget_id("8_1")
+    widthl = req.find_gadget("Width:")
+    widthg = req.find_gadget("Width:", 1)
 
-    widthl = req.gadget_id("0_2")
-    widthg = req.gadget_id("9_2")
+    heightl = req.find_gadget("Height:")
+    heightg = req.find_gadget("Height:", 1)
 
-    heightl = req.gadget_id("0_3")
-    heightg = req.gadget_id("9_3")
+    symmoffg = req.find_gadget("Symmetry:", 1)
+    symmong = req.find_gadget("Symmetry:", 2)
 
     widthg.value = str(config.symm_width)
     widthg.numonly = True
     heightg.value = str(config.symm_height)
     heightg.numonly = True
     tileg.state = 1
+    symmong.state = 1 if config.symm_on else 0
+    symmoffg.state = 0 if config.symm_on else 1
     req.draw(screen)
     config.recompose()
 
     running = 1
+    canceled = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
 
         if event.type == KEYDOWN and event.key == K_ESCAPE:
-            running = 0 
+            running = 0
+            canceled = True
 
         for ge in gevents:
             if ge.gadget.type == Gadget.TYPE_BOOL:
@@ -1154,19 +1329,25 @@ Height:  ____
                     config.symm_mode = 1
                     config.symm_width = int(widthg.value)
                     config.symm_height = int(heightg.value)
-                    if not config.symm_on:
-                        config.toolbar.click(config.toolbar.tool_id("symm"), MOUSEBUTTONDOWN)
-                    running = 0 
+                    running = 0
                 elif ge.gadget.label == "Cancel":
-                    running = 0 
+                    running = 0
+                    canceled = True
+                elif ge.gadget in [symmong, symmoffg]:
+                    config.symm_on = (ge.gadget == symmong)
                 elif ge.gadget == pointg:
                     return 0
 
         tileg.state = 1
+        if config.symm_on:
+            symmong.state = 1
+        else:
+            symmoffg.state = 1
+
         if not config.xevent.peek((KEYDOWN, KEYUP, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE)):
             req.draw(screen)
             config.recompose()
-    return -1
+    return -2 if canceled else -1
 
 def symmetry_point_req(screen):
     req = str2req("Symmetry", """
@@ -1176,27 +1357,32 @@ Order:   ___
 X:_____  Y:_____
 [Center] [Center]
      [Place]
+Symmetry:[Off~On]
 [Cancel][OK]
 """, "", mouse_pixel_mapper=config.get_mouse_pixel_pos, font=config.font)
     req.center(screen)
     config.pixel_req_rect = req.get_screen_rect()
 
-    pointg = req.gadget_id("0_0")
-    tileg = req.gadget_id("8_0")
+    #the mode button labels include padding spaces
+    pointg = req.find_gadget("Point ")
+    tileg = req.find_gadget(" Tile ")
 
-    cyclicg = req.gadget_id("0_1")
-    mirrorg = req.gadget_id("8_1")
+    cyclicg = req.find_gadget("Cyclic")
+    mirrorg = req.find_gadget("Mirror")
 
-    orderl = req.gadget_id("0_2")
-    orderg = req.gadget_id("9_2")
+    orderl = req.find_gadget("Order:")
+    orderg = req.find_gadget("Order:", 1)
 
-    centerxvalg = req.gadget_id("2_3")
-    centeryvalg = req.gadget_id("11_3")
+    centerxvalg = req.find_gadget("X:", 1)
+    centeryvalg = req.find_gadget("Y:", 1)
 
-    centerxg = req.gadget_id("0_4")
-    centeryg = req.gadget_id("9_4")
+    centerxg = req.find_gadget("Center")
+    centeryg = req.find_gadget("Center", 1)
 
-    placeg = req.gadget_id("5_5")
+    placeg = req.find_gadget("Place")
+
+    symmoffg = req.find_gadget("Symmetry:", 1)
+    symmong = req.find_gadget("Symmetry:", 2)
 
     orderg.value = str(config.symm_num)
     orderg.numonly = True
@@ -1210,6 +1396,8 @@ X:_____  Y:_____
         cyclicg.state = 1
     elif config.symm_type == 1:
         mirrorg.state = 1
+    symmong.state = 1 if config.symm_on else 0
+    symmoffg.state = 0 if config.symm_on else 1
 
     symm_center = list(config.symm_center)
 
@@ -1217,12 +1405,14 @@ X:_____  Y:_____
     config.recompose()
 
     running = 1
+    canceled = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
 
         if event.type == KEYDOWN and event.key == K_ESCAPE:
-            running = 0 
+            running = 0
+            canceled = True
 
         for ge in gevents:
             if ge.gadget.type == Gadget.TYPE_BOOL:
@@ -1230,11 +1420,12 @@ X:_____  Y:_____
                     config.symm_mode = 0
                     config.symm_num = int(orderg.value)
                     config.symm_center = [config.xpos_undisplay(int(centerxvalg.value)), config.ypos_undisplay(int(centeryvalg.value))]
-                    if not config.symm_on:
-                        config.toolbar.click(config.toolbar.tool_id("symm"), MOUSEBUTTONDOWN)
-                    running = 0 
+                    running = 0
                 elif ge.gadget.label == "Cancel":
-                    running = 0 
+                    running = 0
+                    canceled = True
+                elif ge.gadget in [symmong, symmoffg]:
+                    config.symm_on = (ge.gadget == symmong)
                 elif ge.gadget == tileg:
                     return 1
                 elif ge.gadget == cyclicg:
@@ -1265,22 +1456,41 @@ X:_____  Y:_____
         elif config.symm_type == 1:
             mirrorg.state = 1
 
+        if config.symm_on:
+            symmong.state = 1
+        else:
+            symmoffg.state = 1
+
         if not config.xevent.peek((KEYDOWN, KEYUP, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE)):
             req.draw(screen)
             config.recompose()
-    return -1
+    return -2 if canceled else -1
 
 
 def symmetry_req(screen):
+    symm_on_backup = config.symm_on
     symm_mode = config.symm_mode
+    result = -1
 
     while symm_mode >= 0:
         if symm_mode == 0:
-            symm_mode = symmetry_point_req(screen)
+            result = symmetry_point_req(screen)
         elif symm_mode == 1:
-            symm_mode = symmetry_tile_req(screen)
+            result = symmetry_tile_req(screen)
+        symm_mode = result
 
     config.pixel_req_rect = None
+
+    if result == -2:
+        #restore the symmetry setting from before the requestor was opened
+        config.symm_on = symm_on_backup
+    else:
+        #keep the symmetry tool button in sync with the On/Off setting
+        symmg = config.toolbar.tool_id("symm")
+        if (symmg.state != 0) != config.symm_on:
+            config.toolbar.click(symmg, MOUSEBUTTONDOWN)
+
+    config.recompose()
 
 class EaseGadget(Gadget):
     def __init__(self, type, label, rect, value=None, minvalue=None, maxvalue=None, id=None):
@@ -1635,6 +1845,7 @@ Rotate\xB0_____~ _____~
     config.recompose()
 
     running = 1
+    accepted = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
@@ -1658,6 +1869,7 @@ Rotate\xB0_____~ _____~
                     config.primprops.rotate_to = int(rot1_valueg.value)
                     config.primprops.size_from = int(size0_valueg.value)
                     config.primprops.size_to = int(size1_valueg.value)
+                    accepted = True
                     running = 0
                 elif ge.gadget.label == "Reset":
                     new_primprops = PrimProps()
@@ -1739,7 +1951,7 @@ Rotate\xB0_____~ _____~
     config.pixel_req_rect = None
     config.recompose()
 
-    return
+    return accepted
 
 
 class FillGadget(Gadget):
@@ -2139,6 +2351,7 @@ Dither:--------------00^^
         dithersampleg.need_redraw = True
 
     running = 1
+    accepted = False
     while running:
         event = config.xevent.wait()
         gevents = req.process_event(screen, event)
@@ -2156,6 +2369,7 @@ Dither:--------------00^^
                     config.fillmode.xy = dithersampleg.fillmode_xy
                     config.menubar.indicators["fillmode"] = draw_fill_indicator
                     draw_fill_indicator(None)
+                    accepted = True
                     running = 0
                 elif ge.gadget.label == "Cancel":
                     running = 0
@@ -2231,5 +2445,5 @@ Dither:--------------00^^
     config.pixel_req_rect = None
     config.recompose()
 
-    return
+    return accepted
 

@@ -24,7 +24,12 @@ class GIFParser:
         if self.header["global_color_table"]:
             self.global_palette = self.read_palette(self.header["global_num_colors"])
         #print(f"{self.global_palette=}")
-        self.frames = self.get_frames()
+        try:
+            self.frames = self.get_frames()
+        finally:
+            # The parser is only used while constructing; close the file so
+            # Windows can remove or replace it afterward.
+            self.file.close()
         #print(f"{len(self.frames)=}")
         #print(f"{self.frames=}")
 
@@ -111,10 +116,6 @@ class GIFParser:
         pal = None
         if local_color:
             pal = self.read_palette(num_colors)
-            if self.global_palette != None and num_colors < len(self.global_palette):
-                pal.extend([[0,0,0]] * (len(self.global_palette) - num_colors))
-            elif self.global_palette != None and num_colors > len(self.global_palette):
-                self.global_palette.extend([[0,0,0]] * (num_colors - len(self.global_palette)))
         return {
             "image_left_position": struct.unpack("<H", descriptor[0:2])[0],
             "image_top_position": struct.unpack("<H", descriptor[2:4])[0],

@@ -2,12 +2,13 @@
 
 - [Screen format](#screen-format)
   - [What is a screen format?](#what-is-a-screen-format)
-  - [Tools bar and menu](#tools-bar-and-menu)
+  - [Toolbars and menus](#toolbars-and-menus)
   - [Quick tutorial : displaying Kingtut.](#quick-tutorial--displaying-kingtut)
   - [Format:](#format)
   - [Systems](#systems)
     - [NTSC and PAL](#ntsc-and-pal)
     - [VGA](#vga)
+    - [Web](#web)
     - [Lo-Res](#lo-res)
     - [Med-Res](#med-res)
     - [Interlace](#interlace)
@@ -52,6 +53,9 @@ Another important legacy is that, at the time, screens and resolution were not l
 ![Picture with menu](640x256_1.jpg)
 
 *Full picture (640x256 px aka Med-Res)*
+
+> **New in 2.3.0:** if you prefer to see your whole picture or animation at all times, turn on [Toolbars Outside](prefs.md#toolbars-outside) in the **Prefs** menu. The toolbars are then placed outside the drawing area, but the picture is rescaled and pixels look smaller.
+
 ## Quick tutorial : displaying Kingtut.
 
 1. Go at [Amiga Lychensis Archive](https://amiga.lychesis.net/applications/DeluxePaint.html). Select Applications, Deluxe Paint. Scroll down to the middle of the page, locate the King Tutankhamun picture.
@@ -65,10 +69,10 @@ Another important legacy is that, at the time, screens and resolution were not l
 9. Hit Cancel.
 
 ## Format:
-The list is updated according to the **system** display selected by the 3 buttons at the bottom. A choice from this list may restrict the **Number of Colors** on the left.
+The list is updated according to the **system** display selected by the 4 buttons at the bottom. A choice from this list may restrict the **Number of Colors** on the left.
 
 ## Systems
-**PyDPainter** allows you to choose from the Amiga (OCS/ECS) modes from Deluxe Paint III plus Amiga AGA modes, and PC VGA modes.
+**PyDPainter** allows you to choose from the Amiga (OCS/ECS) modes from Deluxe Paint III plus Amiga AGA modes, PC VGA modes, and small square-pixel formats for web and social media.
 
 ![](screen-format.jpg)
 
@@ -107,9 +111,9 @@ You can choose from 2 up to 256 colors. Even if it can be tempting to choose the
 ## Out of
 The Amiga 500/600/1000/2000/3000 (OCS/ECS) had a palette of **4096** colors (which was state-of-the-art at the time of the original launch in 1985). With the AGA chipset introduced in 1992, the Amiga 1200/4000/CD32 introduced **16 million** colors to catch up with technological developments. This is still the standard today, because the human eye has trouble distinguishing more colors than that.
 ### 4096
-In the [Palette](palette.md), each Red, Green, Blue slider has a limited 16 value scale.
+In the [Palette](../../tools/src/palette.md), each Red, Green, Blue slider has a limited 16 value scale.
 ### 16M
-Modern palette. In the [Palette](palette.md), each Red, Green, Blue slider has a 256 value scale.
+Modern palette. In the [Palette](../../tools/src/palette.md), each Red, Green, Blue slider has a 256 value scale.
 
 ![](screen-format-vga.png)
 
@@ -121,6 +125,22 @@ MCGA | 320x200 | 2 to 256 colors
 VGA | 640x480 | 2 to 256 colors
 SVGA | 800x600 | 2 to 256 colors
 XGA | 1024x768 | 2 to 256 colors
+
+![](screen-format-web.png)
+
+### Web
+**Web** holds small resolutions designed to be upscaled with **Resize Page: Yes** before sharing online. All Web modes use square pixels and 2 to 256 colors out of 16 million; new pictures default to 256 colors. Lower color counts can still be selected with the **Number of Colors** buttons.
+
+| Name | Resolution in pixels | 2x upscale | 4x upscale |
+| --- | --- | --- | --- |
+| Square | 270x270 | 540x540 | 1080x1080 |
+| 720p/4 | 320x180 | 640x360 | 1280x720 |
+| 1080p/4 | 480x270 | 960x540 | 1920x1080 |
+| 1080p/4 V | 270x336 | 540x672 | 1080x1344 |
+
+For example, draw at **1080p/4** (480x270), then use **Picture / Page Size...** to set the page to 1920x1080 for an exact 4x, nearest-neighbor upscale. **Square** and **1080p/4 V** are useful for square and vertical social media posts. The **Resize Page: Yes** option below can also be used when switching to another screen format whose size is the desired multiple.
+
+Pages smaller than 320x200 are centered on a workspace that is at least 320x200, so menus and requestors are never clipped. The page itself keeps the exact dimensions listed above.
 
 ## Resize Page
 Click **Yes** if you want to resize the current image to the new screen size. For example, if you start with a Lo-Res image and go to Hi-Res, this will double the height and width of the image. Each pixel will become 4 pixels. The sharpness of your drawing will not be automatically increased, but the image will be twice as large (ideal for publishing on a social network).

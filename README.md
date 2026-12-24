@@ -1,12 +1,12 @@
 # [PyDPainter](https://pydpainter.org/)
 
-A usable pixel art program written in Python
+A Deluxe Paint-inspired pixel art editor written in Python, now with layer support.
 
 ![screenshot](pydpainter-screenshot.png)
 
 ## About
 
-PyDPainter, pronounced "Pied Painter" (like Pied Piper), is an attempt to create a usable pixel art program for modern computers in Python using PyGame.
+PyDPainter, pronounced "Pied Painter" (like Pied Piper), is a Deluxe Paint-inspired pixel art editor for modern computers written in Python using PyGame.
 The original inspiration came from the [Commodore Amiga](https://en.wikipedia.org/wiki/Amiga)
 version of [*Deluxe Paint*](https://en.wikipedia.org/wiki/Deluxe_Paint) released by Electronic Arts in 1985.
 Back then, *Deluxe Paint* helped define the user interface of a paint program with tool bars, menus, and the
@@ -54,9 +54,17 @@ Mastodon: [@PyDPainter@mastodon.social](https://mastodon.social/@PyDPainter)
 
 See [RoadMap](https://github.com/mriale/PyDPainter/wiki/RoadMap) for current progress.
 
-Documentation: [Table of Contents](docs/TOC.md)
+Documentation: [Table of Contents](docs/README.md)
 
 External Resources: [External Links](docs/links.md)
+
+### Generative AI Notice:
+
+Although the majority of the PyDPainter codebase has been hand-written since 2018, enhancements since version 2.3.0 have included the use of generative AI tools. These features were implemented with the help of AI tools:
+- drawing layers
+- visible and isometric grid support
+- drawing tablet support
+- documentation updates
 
 **PyDPainter Copyright (C) 2019-2026 Mark Riale**<br>
 This program is licensed under the GPLv3 or later. See [LICENSE](LICENSE) file for more details.

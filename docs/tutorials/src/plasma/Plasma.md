@@ -2,7 +2,7 @@
 
 This is a continuation of the [Cloud and Noise Texure Tutorial](../clouds/Clouds.md).
 
-We had a grey texture by default. Let's change it for more eye-catching and explosive gradients.
+We had a gray texture by default. Let's change it for more eye-catching and explosive gradients.
 
 ![plasma](plasma.png)
 
@@ -16,7 +16,7 @@ We had a grey texture by default. Let's change it for more eye-catching and expl
 | --- | --- |
 |![HSV](../../../menus/src/HSV.PNG) |I advise you to use the **H S V** sliders, it's more graphical. **H** is HUE, the hue. **S** is the SATURATION in color. A saturation at 0 (bottom) is always white. The **V** (VALUE) is more or less dark. At the bottom it is therefore absolute black. If your Value is 0, the saturation is useless. Hue allows you to change the color along the rainbow. The bar ends and starts with red.|
 > Later, the programs will visualize this as a color circle, which is more meaningful. But at that time, we had some colors for the interface. Please note that the **PyDPainter** interface is not affected by your change of colors in the Palette. This is a luxury, it was not the case on a real Amiga.
-- I advise you to copy an orange in the middle. And a brown in place of the darkest gray in the cycle. Use the **Copy** function for this. Then, with the **Spread** button, create some shading between your colors. Do not hesitate to have well marked colors. Finish your gradient, not with a bright yellow (saturated in S), but with a bucket of yellow tending towards white, thus slightly desaturated. Try to get that visual impression of fire, or of looking at a photoshot of the surface of the sun. See image for reference.
+- I advise you to copy an orange in the middle. And a brown in place of the darkest gray in the cycle. Use the **Copy** function for this. Then, with the **Spread** button, create some shading between your colors. Do not hesitate to have well marked colors. Finish your gradient, not with a bright yellow (saturated in S), but with a bucket of yellow tending toward white, thus slightly desaturated. Try to get that visual impression of fire, or of looking at a photoshot of the surface of the sun. See image for reference.
 
 ![palette](palette.jpg)
 
@@ -40,6 +40,6 @@ We had a grey texture by default. Let's change it for more eye-catching and expl
 - In **Wrap**, the texture is stretched, so the size and shape of the shape affects the visual result. It create this nice pseudo-3D effect.
 - In **Pattern**, the texture use the Brush at is, as a repeatable pattern.
 
-Back to [Table of Content](../../../TOC.md)
+Back to [Table of Content](../../../README.md)
 
 ###### Tutorial written by Stephane Anquetil

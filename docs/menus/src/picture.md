@@ -16,8 +16,9 @@ Loads bitmap images in the following formats:
 * .bmp Windows BitMaP image (up to 256 colors)
 * .gif GIF (still image. Animated GIFs are supported, but in the animation menu)
 * .jpg .jpeg JPEG, a lossy photo compression format (conversion to 256 colors)
-* .png (conversion to 256 colors if necessary)
+* .png (conversion to 256 colors if necessary). New in 2.3.0 : improved PNG loader.
 * .tga Targa images
+* .ora OpenRaster, an open layered format. New in 2.3.0 : all [layers](effect.md#layers) are loaded and saved.
 
 Key: `CTRL-o`
 
@@ -42,6 +43,32 @@ icon `> This PC > DATA (D:) > Test > PyDPainter > iff_pics` which then changes t
 > You can download sample images from the [Amiga picture archive here](https://amiga.lychesis.net/index.html).
 > In some cases, click on the little disk icon with the IFF arrow to download an image that you can view "in its original state" here and see how the colors have been used, cycled, etc.
 
+### Scale factor
+The built-in file requester has a `Scale: [1x~2x~4x~6x]` row below the file name. It is used by **Open...**, **Save** (when a filename is requested) and **Save as...**:
+
+![save cycle GIF](save-cycle-GIF.png)
+
+- On **Open**, the image is shrunk by the chosen factor with nearest-neighbor sampling before it becomes the page. For example, `4x` turns a 1920x1080 image into a 480x270 editable page. `1x` loads at native size, and any pixels left over when dimensions are not divisible by the factor are dropped.
+- On **Save** / **Save as**, a scaled copy is exported and the open document keeps its original size. For example, `4x` turns a 480x270 page into a 1920x1080 file.
+- When **Sys File Dialog** is enabled in Prefs, a small chooser asks for the factor after the file has been picked, but only for `.png`, `.gif`, `.jpg` and `.jpeg` files. Other formats are always used at 1x with the system dialog.
+- OpenRaster (`.ora`) files always store layers at their original size; the scale factor applies to the other file formats.
+
+### Cycle GIF
+The built-in Save requestor also has a `Cycle GIF` toggle after the scale buttons. When enabled, saving writes an animated GIF whose frames step through the picture's active [color ranges](../../tools/src/palette.md). All frames share the picture's global palette and each frame changes its pixel indices instead, so the exported GIF reproduces the color cycling seen in the editor while staying smaller than one with a palette per frame.
+
+![render color cycle](render-color-cycle.png)  
+
+*The program tries to figure out the best settings*
+- A requestor asks for the number of frames and the frame delay; defaults are computed from the active ranges so one full cycle is rendered at approximately its live speed.
+- If there is more than one range, Render Cycle tries to render the ranges such that a full cycle will occur at the cycle rate set for each range. It figures out the Least Common Multiple of the number of colors per range and the speed of each range though it bounds it at 256 frames. So the animation should look just like when you hit `Tab`.
+- The scale factor from the file requestor is applied to every exported frame; the open document is unchanged.
+- If the chosen filename has a different extension, `.gif` is used instead.
+- With **Sys File Dialog**, a small chooser asks whether to make a cycling GIF after a `.gif` file is picked.
+- The open picture must have at least one active color range; otherwise nothing is saved.
+
+![mega cycle5](mega_cycle5.gif)<br>
+*Color cycles export example with 2 color cycles at different speeds among 112 frames GIF.*
+
 ### Conversions
 **PyDPainter** is not designed as a high-performance conversion tool. If you need to convert an image to low-resolution, indexed color formats, you can use the following tools:  
 - [Online conversion tool](http://tool.anides.de/)
@@ -54,7 +81,7 @@ Saves the image in the same format as you loaded it, overwriting without prompti
 
 Key: `CTRL-s`
 ## Save as...
-Saves the image by requesting the desired format. You can choose from the same formats as with open. Use the small drop-down menu to the right of the file name.
+Saves the image by requesting the desired format. You can choose from the same formats as with open. Use the small drop-down menu to the right of the file name. The `Scale:` row can also export a 1x/2x/4x/6x copy; see [Scale factor](#scale-factor).
 
 Key: `SHIFT-CTRL-s`
 ## Revert
@@ -79,8 +106,8 @@ vertically (up-down flipping)<br>
 
 ## Change Color
 With a palette often limited to only 32 or 16 colors, you'll need precise color management. That's what these tools are for.
-### [Palette...](palette.md)
-Key:`p`
+### [Palette...](../../tools/src/palette.md)
+Key: `p`
 
 ### Use Brush Palette
 Abruptly replaces the palette with that of the last `Brush` you loaded.
@@ -96,9 +123,9 @@ Replaces current palette with default palette (which is **PyDPainter**'s palette
 
 ### Cycle
 
-Activates color cycling as defined in the palette (see [Range](palette.md#range) and [Speed](palette.md#speed)). This produces animation effects solely by sliding and replacing colors.  
+Activates color cycling as defined in the palette (see [Range](../../tools/src/palette.md#range) and [Speed](../../tools/src/palette.md#speed)). This produces animation effects solely by sliding and replacing colors.  
 
-Key:`TAB`
+Key: `TAB`
 ### BG -> FG
 Changes all pixels in the image that are of the color defined by `Background Color` into the `Foreground Color`.<br>
 ![](redcolorcopy.PNG)<br>
@@ -110,7 +137,7 @@ First select your first red in BG, then the other red in FG (remember that a sim
 ### BG <-> FG
 Swaps foreground and background colors throughout the image.
 
-*Tip: If you want to swap two colors in the palette, use the [EX button](palette.md#ex-echange) in the Palette.*
+*Tip: If you want to swap two colors in the palette, use the [EX button](../../tools/src/palette.md#ex-exchange) in the Palette.*
 
 ### Remap
 
@@ -136,7 +163,7 @@ anything.
 
 Note: If you are working on frame 24 of an animation and you activate this function, you will only copy frame 24 to the draft, while keeping the animation intact. You do your tests. And if you're satisfied, you can call up this function again from the `Spare` to copy to frame 24.
 
-Key: `Shift-j`
+Key: `SHIFT-j`
 
 ### Merge in front
 Merges the spare page in front of the current page. When the spare page
@@ -192,7 +219,7 @@ Displays your current page in its entirety in a reduced format -
 for example, in 640 x 400 page size in Lo-Res, it shows only every other pixel.
 Pressing `OK` button returns you to the current page.
 
-Key: `Shift-S`
+Key: `SHIFT-S`
 
 ## [Screen Format...](screenformat.md)
 Changes the display format emulated by **PyDPainter**. This is the same request as `New` but - trying - to keep the current drawing.
@@ -206,6 +233,6 @@ number, the author's name, the copyright notice and license.
 ## Quit
 Exits PydDPainter.
 
-Key: `Shift-Q`
+Key: `SHIFT-Q`
 
 ###### Documentation written by Stephane Anquetil

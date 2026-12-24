@@ -2,9 +2,12 @@
 
 - [Stencil](#stencil)
 - [Background](#background)
+- [Layers](#layers)
 - [Perspective](#perspective)
 
 ## Stencil
+
+![Effect menu, Stencil submenu](effect-stencil.png)
 
 The Stencil effect allows you to lock certain colors so that they cannot
 be painted over.
@@ -27,7 +30,7 @@ The `Make` menu item brings up `Make Stencil` requestor that allows you select w
 - The `Make` button creates the stencil.
 - `Cancel` leaves with no changes.
 
-Key: `~` or AZERTY `SHIFT ²` (top left, below ESC)
+Key: `~` or AZERTY `SHIFT-²` (top left, below ESC)
 
 ### Remake
 
@@ -54,6 +57,8 @@ This deletes the stencil. You can now draw on the image normally.
 
 ## Background
 
+![Effect menu, Background submenu](effect-background.png)
+
 A background is a layer behind an image. Anything you paint or draw
 over the background layer will hide parts of the background, but when you erase
 the drawing with the right mouse button, the background will reappear under
@@ -74,7 +79,7 @@ There are two background modes that are indicated in the title bar:
 - Opens a file requestor to allow you to load a reference image, which can be any resolution or color depth and does not effect the image you are editing.
 - Shows an `R` indicator in the title bar.
 - If you save the Picture with the reference image showing, only the image will be saved. Color zero will be saved where the reference image was.
-- The Palette **Pick** button works on the reference image, allowing you to sample colours from this image for your project's indexed palette.
+- The Palette **Pick** button works on the reference image, allowing you to sample colors from this image for your project's indexed palette.
 
 ![tuto](tuto-background.gif)
 Quick animated GIF tutorial
@@ -82,14 +87,78 @@ Quick animated GIF tutorial
 ### On/Off
 
 - Toggles the background image so you only see what you've drawn over top the background.
+- With a reference image (`R`), `CTRL-b` cycles through three views, one per key press:
+  1. Your drawing is shown at 50% transparency over the reference, to compare them.
+  2. The reference is hidden: you only see your drawing.
+  3. The reference comes back, with your drawing at 100%.
 
-Key: `CTRL B`
+Key: `CTRL-b`
+
+See the [Background Reference Tutorial](../../tutorials/src/background/reference-background.md).
 
 ### Free
 
 - If the `B` indicator is on, the `Free` menu option merges the foreground and background back into one image again.
 - If the `R` indicator is on, the `Free` menu option clears the background picture so you only have what you've drawn over top the background.
 
+
+## Layers
+
+![Effect menu, Layers submenu](effect-layers.png)
+
+_New in version 2.3.0._
+
+Layers work as in other drawing programs, with one important difference: they are not true color (16M colors). All layers share the color palette defined in the [Screen Format](screenformat.md#number-of-colors).
+
+- Transparency is always color index 0 (black by default).
+- The opacity slider in the Layers panel is only a visual aid for comfort while you work. It is not visible in, or saved to, the final picture.
+- All layers, including the layer views of the background (`B`) and the stencil (`S`), are saved in the new `.ora` format (OpenRaster). This open format is supported by other drawing programs such as Krita, GIMP and MyPaint.
+
+### Panel
+
+Shows or hides the Layers panel. Key: `CTRL-l`
+
+![Layers panel](layer-toolbar.png)
+
+From top to bottom, the Layers panel shows:
+
+- **Opacity slider** (vertical, top left): sets the opacity of the current layer. This is purely visual and is not saved.
+- **Icons** (top right):
+  - Merge Down
+  - Duplicate
+  - Add Layer (`+`)
+  - Delete Layer (`-`)
+  - Move Up / Move Down (up and down arrows)
+- **S**: the Stencil (see [Stencil](#stencil)).
+- **9 to 1**: the drawing layers, from top to bottom.
+- **B**: the Background (see [Background](#background)).
+
+Click the eye icon next to a layer to show or hide it.
+Click the number of an inactive layer to add it or paint inside it.
+
+*Note: The Stencil (`S`) and the Background (`B`) are shown in the panel, but you cannot draw on them, move them up or down, or merge them. Layer 1 cannot be deleted or moved.*
+
+### Add
+
+Adds a new drawing layer, up to a maximum of 9 layers.
+
+### Clone
+
+Duplicates the current layer with its content.
+
+### Merge Down
+
+Merges the current layer with the layer immediately below it. The pixels of both layers are combined into a single layer.
+
+### Delete
+
+Deletes the current layer. Beware, no confirmation message. Use UNDO if you missclick.
+
+### Move Up
+
+Moves the current layer one level up, above the previous layer.
+
+*Note: The [Smooth and AntiAlias fill types](../../tools/src/fill.md#antialias--smooth), the [Smooth mode](mode.md#smooth) and the other drawing modes that change the pixels underneath them only work on the current layer. For example, a Smooth effect only blends the pixels of the current layer toward its background color: the colors and pixels of the layers below are not taken into account. This can produce an unwanted edge effect.*
 
 ## Perspective
 

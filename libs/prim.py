@@ -400,6 +400,8 @@ class Brush:
         self.direction = 1
         self.framelist = self.calc_framelist()
         self.size_orig = self.__size
+        self.pressure_base_size = self.__size
+        self._setting_pressure_size = False
         self.rotate_orig = self.__rotate
 
         if pal == None and "pal" in dir(config):
@@ -496,7 +498,10 @@ class Brush:
         if self.__rotate == 0:
             self.handle_frac = list(self.handle_frac_orig)
 
-        self.handle = [int(w*self.handle_frac[0]), int(h*self.handle_frac[1])]
+        self.handle = [
+            w - 1 if self.handle_frac[0] >= 1.0 else max(0, int(w*self.handle_frac[0])),
+            h - 1 if self.handle_frac[1] >= 1.0 else max(0, int(h*self.handle_frac[1])),
+        ]
         self.rect = [-self.handle[0], -self.handle[1], w, h]
 
     def get_wh(self):
@@ -582,12 +587,15 @@ class Brush:
 
     @size.setter
     def size(self, size):
+        setting_pressure_size = getattr(self, "_setting_pressure_size", False)
         if self.type == Brush.CUSTOM:
             if size < 1:
                 size = 1
             elif size > 2000:
                 size = 2000
             self.__size = size
+            if not setting_pressure_size:
+                self.pressure_base_size = size
             self.cache = BrushCache()
             self.image = None
         else:
@@ -598,6 +606,8 @@ class Brush:
             elif size > 100:
                 size = 100
             self.__size = size
+            if not setting_pressure_size:
+                self.pressure_base_size = size
             self.cache = BrushCache()
 
             ax = config.aspectX
@@ -924,6 +934,12 @@ class Brush:
             elif drawmode not in (DrawMode.MATTE, DrawMode.REPLACE):
                 drawmode = DrawMode.COLOR
 
+        #Stylus pressure scales brush size for normal paint modes. Smear/shade
+        #and friends keep fixed geometry so their stencil buffers stay valid.
+        if self.pen_down and drawmode in (DrawMode.COLOR, DrawMode.CYCLE,
+                                          DrawMode.MATTE, DrawMode.REPLACE):
+            self.set_pressure_size(config.get_pressure())
+
         #handle erase with background color
         if drawmode in (DrawMode.MATTE, DrawMode.SMEAR, DrawMode.BLEND, DrawMode.SMOOTH, DrawMode.TINT) and erase:
             drawmode = DrawMode.COLOR
@@ -1193,15 +1209,50 @@ class Brush:
             self.startframe = self.currframei
         else:
             self.startframe = startframe
-        self.size_orig = self.size
+        # Use the unpressured size so a stroke started by a pressure-scaled
+        # first dot does not make its scaled size the new base.
+        self.size_orig = getattr(self, "pressure_base_size", self.size)
+        self.pressure_base_size = self.size_orig
         self.rotate_orig = self.rotate
         self.type_orig = self.type
+
+    def set_pressure_size(self, pressure):
+        """Scale the brush around its base size using stylus pressure."""
+        base_size = getattr(self, "pressure_base_size", getattr(self, "size_orig", self.size))
+        if base_size <= 1:
+            return
+        p = max(0.0, min(1.0, pressure))
+        size = max(1, int(round(base_size * (0.25 + 0.75 * p))))
+        if size != self.size:
+            self._setting_pressure_size = True
+            try:
+                self.size = size
+            finally:
+                self._setting_pressure_size = False
+            self.image = None
+
+    def reset_pressure_size(self):
+        """Restore the unpressured brush size after a pressure-scaled stroke."""
+        size = getattr(self, "pressure_base_size", getattr(self, "size_orig", self.size))
+        if size != self.size:
+            self._setting_pressure_size = True
+            try:
+                self.size = size
+            finally:
+                self._setting_pressure_size = False
+            self.image = None
 
     def reset_stroke(self):
         self.smear_count = 0
         self.endframe = self.currframei
         self.set_framei(self.startframe, doAction=False)
-        self.size = self.size_orig
+        self._setting_pressure_size = True
+        try:
+            self.size = self.size_orig
+        finally:
+            self._setting_pressure_size = False
+        self.pressure_base_size = self.size_orig
+        self.image = None
         self.rotate = self.rotate_orig
         self.type = self.type_orig
 
@@ -1362,6 +1413,8 @@ class CoordList:
                 coordi += 1
                 if primprops.size_from != 100 or primprops.size_to != 100:
                     config.brush.size = config.brush.size_orig * int(config.lerp(primprops.size_from, primprops.size_to, inter_list[coordi])) // 100
+                    # Pressure scales this interpolated size, not the stroke base.
+                    config.brush.pressure_base_size = config.brush.size
                     config.brush.type = config.brush.type_orig
                 if primprops.rotate_from != 0 or primprops.rotate_to != 100:
                     config.brush.rotate = config.brush.rotate_orig + int(config.lerp(primprops.rotate_from, primprops.rotate_to, inter_list[coordi]))
@@ -1375,10 +1428,13 @@ class CoordList:
                         screen.set_at(c, screen.map_rgb(config.pixel_canvas.get_at(c))^(config.NUM_COLORS-1))
                 else:
                     if primprops.drawmode.spacing == DrawMode.AIRBRUSH:
-                        if primprops.drawmode.airbrush_value >= 1.0:
-                            for j in range(int(primprops.drawmode.airbrush_value)):
+                        airbrush_value = primprops.drawmode.airbrush_value
+                        if config.brush.pen_down:
+                            airbrush_value = max(0.01, airbrush_value * config.get_pressure())
+                        if airbrush_value >= 1.0:
+                            for j in range(int(airbrush_value)):
                                 config.brush.draw(screen, color, config.airbrush_coords(c[0],c[1]), handlesymm=handlesymm, primprops=PrimProps(drawmode=drawmode), erase=erase)
-                        if random.random() < primprops.drawmode.airbrush_value % 1.0:
+                        if random.random() < airbrush_value % 1.0:
                             config.brush.draw(screen, color, config.airbrush_coords(c[0],c[1]), handlesymm=handlesymm, primprops=PrimProps(drawmode=drawmode), erase=erase)
                     else:
                         config.brush.draw(screen, color, c, handlesymm=handlesymm, primprops=PrimProps(drawmode=drawmode), erase=erase)
@@ -3105,11 +3161,19 @@ def convert8(pixel_canvas_rgb, pal, status_func=None):
 
 def get_truecolor_palette(canvas, num_colors):
     surf_array = pygame.surfarray.pixels2d(canvas)
-    #get rid of alpha channel and make 12 bit
-    surf_array &= 0x00f0f0f0
-    surf_array |= surf_array >> 4
+    #get rid of alpha channel
+    surf_array &= 0x00FFFFFF
     #find unique color indexes and counts of color indexes in pic
     unique_colors, counts_colors = np.unique(surf_array, return_counts=True)
+    #only quantize to 12 bit if there are too many colors to fit in the palette
+    too_many_colors = False
+    if len(unique_colors) > num_colors:
+        too_many_colors = True
+        #make 12 bit
+        surf_array &= 0x00f0f0f0
+        surf_array |= surf_array >> 4
+        #find unique color indexes and counts of color indexes in pic
+        unique_colors, counts_colors = np.unique(surf_array, return_counts=True)
     surf_array = None
     #put counts and color indexes into matrix together into histogram
     hist_array = np.asarray((unique_colors, counts_colors)).transpose()
@@ -3121,8 +3185,13 @@ def get_truecolor_palette(canvas, num_colors):
     colorlist = np.sort(sorted_hist_array[0:num_colors, 0])
     #make sure to preserve color 0
     if colorlist[0] != 0:
-        colorlist = np.sort(sorted_hist_array[0:num_colors-1, 0])
-        colorlist = np.insert(colorlist, 0, 0)
+        if len(colorlist) < num_colors:
+            #room in palette for color 0, so add it
+            colorlist = np.insert(colorlist, 0, 0)
+        elif too_many_colors:
+            #no room in palette for color 0, so replace the least used color
+            colorlist = np.sort(sorted_hist_array[0:num_colors-1, 0])
+            colorlist = np.insert(colorlist, 0, 0)
     #print(colorlist)
     #convert to palette array
     pal=[]

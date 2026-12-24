@@ -17,6 +17,8 @@
 | :-----: |
 | *These options make more sense with a larger or custom brush, otherwise it just looks like dotted lines.* |
 
+Key: `V`
+
 ### New in version 2.1.0 
 
 Number spinners: Click the up or down arrows to increment or decrement values. Holding the button causes them to repeat.
@@ -84,6 +86,8 @@ Defines the total number of times the current brush will be copied along the pat
 
 These settings allow you to apply acceleration or deceleration effects to a brush either
 by drawing on a static canvas or by animpainting across multiple frames in an animation.
+
+![Ease In/Out example](ease-ex.gif)
 
 *Note: The Ease **In** and **Out** settings are enabled only when the **N Total** option is selected.*
 

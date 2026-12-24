@@ -16,7 +16,7 @@ The principle is to use the familiar drawing tools:
 with brushes (custom or default).
 But instead of drawing on a single image (a frame in animation, that is), you draw on several frames in succession. Either over the entire animation, or over a number of frames defined by the "Spacing" options.
 
-![](../../../../iff_pics/3balls.gif)
+![](3balls.gif)
 
 This tutorial uses files provided in the `iff_pics/` folder of the PyDPainter software distribution.
 
@@ -210,5 +210,7 @@ Now that you've got the hang of it, you can get to grips with the remaining draw
 ![](../../../tools/src/t-poly.png) **Polygon** drawing tool will allow you to make balls that bounce violently everywhere, a bit like a game of billiards.
 
 Experiment and have fun!
+
+Back to [Table of Content](../../../README.md)
 
 ###### Tutorial written by Stephane Anquetil
