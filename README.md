@@ -58,5 +58,13 @@ Documentation: [Table of Contents](docs/README.md)
 
 External Resources: [External Links](docs/links.md)
 
+### Generative AI Notice:
+
+Although the majority of the PyDPainter codebase has been hand-written since 2018, enhancements since version 2.3.0 have included the use of generative AI tools. These features were implemented with the help of AI tools:
+- drawing layers
+- visible and isometric grid support
+- drawing tablet support
+- documentation updates
+
 **PyDPainter Copyright (C) 2019-2026 Mark Riale**<br>
 This program is licensed under the GPLv3 or later. See [LICENSE](LICENSE) file for more details.
