@@ -1,6 +1,6 @@
 # [PyDPainter](https://pydpainter.org/)
 
-A usable pixel art program written in Python
+A Deluxe Paint-inspired pixel art editor written in Python, now with layer support.
 
 ![screenshot](pydpainter-screenshot.png)
 
