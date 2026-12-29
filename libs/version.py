@@ -8,5 +8,5 @@ config = None
 def version_set_config(config_in):
     global config
     config = config_in
-    config.version = "2.3.0"
-    config.copyright = "\xA92026 Mark Riale"
+    config.version = "3.0.0 beta"
+    config.copyright = "\xA92027 Mark Riale"
