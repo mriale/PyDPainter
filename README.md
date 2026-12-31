@@ -1,12 +1,12 @@
 # [PyDPainter](https://pydpainter.org/)
 
-A Deluxe Paint-inspired pixel art editor written in Python, now with layer support.
+A **Deluxe Paint-inspired pixel art editor** written in Python, now with layer support.
 
-![screenshot](pydpainter-screenshot.png)
+![screenshot](Pydpainter-2.3.0_anim-layers.png)
 
 ## About
 
-PyDPainter, pronounced "Pied Painter" (like Pied Piper), is a Deluxe Paint-inspired pixel art editor for modern computers written in Python using PyGame.
+PyDPainter, pronounced "Pied Painter" (like Pied Piper), is a **Deluxe Paint-inspired pixel art editor** for modern computers written in Python using PyGame.
 The original inspiration came from the [Commodore Amiga](https://en.wikipedia.org/wiki/Amiga)
 version of [*Deluxe Paint*](https://en.wikipedia.org/wiki/Deluxe_Paint) released by Electronic Arts in 1985.
 Back then, *Deluxe Paint* helped define the user interface of a paint program with tool bars, menus, and the
@@ -27,14 +27,17 @@ enhance it with some features to help it better coexist in the modern world.
 - Open Source GPLv3
 - Easy-to-use user interface with tooltips
 - Deluxe Paint III compatible
-- File formats: IFF, ANIM, GIF, BMP, PNG, and more
-- Color Cycling
+- File formats: IFF, ANIM, GIF, BMP, PNG, ORA and more
+- Up to 8 Color Cycling, now with Animated GIF export
 - Animation
-- Color gradient fills
+- Color gradient fills, 5 gradient type, 8 ditherings
 - Complete set of paint tools
-- Painting modes: smear, blend, smooth, and more 
+- All Brush effects and drawing, fill including Brush, Wrap and Pattern.
+- All DPaint Painting modes: cycling, smear, blend, smooth, and more
+- Stencils 
 - Symmetry: mirror, tile, and cyclic
 - 256 levels of undo
+- 9 Layers
 
 [Differences from Deluxe Paint](https://github.com/mriale/PyDPainter/wiki/DPaintDifferences)
 
