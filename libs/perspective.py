@@ -136,6 +136,7 @@ class Perspective:
             return
         self.active = True
         self.center_set_mode = False
+        config.clear_pixel_draw_canvas()
         self.sync_grid_to_brush()
         self.update_matrix()
         mx, my = config.get_mouse_pixel_pos()

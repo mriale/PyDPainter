@@ -1468,6 +1468,8 @@ class pydpainter:
         return buttons
 
     def doKeyAction(self, curr_action=None):
+        if config.perspective.active:
+            return
         if not config.anim.playing:
             if curr_action == None:
                 curr_action = config.toolbar.tool_id(config.tool_selected).action
@@ -2698,8 +2700,10 @@ class pydpainter:
                 elif e.mod & KMOD_CTRL and e.key == K_RETURN:
                     config.dropper = False
                     config.perspective.toggle()
+                    gotkey = True
                 elif e.key == K_KP_ENTER:
                     config.perspective.toggle()
+                    gotkey = True
                 elif e.unicode == ".":
                     gotkey = True
                 elif e.unicode == "+" or e.unicode == "=":

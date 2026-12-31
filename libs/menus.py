@@ -1888,6 +1888,7 @@ class DoPerspectiveDo(MenuAction):
     def selected(self, attrs):
         config.perspective.enter()
         config.recompose()
+        config.doKeyAction()
 
 class DoPerspectiveFillScreen(MenuAction):
     def selected(self, attrs):
