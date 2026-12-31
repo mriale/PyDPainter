@@ -162,6 +162,34 @@ Moves the current layer one level up, above the previous layer.
 
 ## Perspective
 
-_Not implemented yet_
+The Perspective submenu provides Deluxe Paint III-style 3D brush perspective.
+
+- **Do**: Toggle perspective mode on/off. In perspective mode the brush is projected onto a rotatable plane and a 3D wireframe cursor is shown.
+- **FillScreen**: Tile the current brush across the entire perspective plane to the horizon.
+- **Reset**: Reset rotations (angles return to 0°, Z axis is fixed). Distance and center are kept.
+- **Center**: Set the perspective center (vanishing point). Click on the canvas to place it.
+- **Settings...**: Open the Perspective Settings requestor (grid X/Y/Z, angle step, screen/brush rotation type, anti-alias, and angle/pos display).
+
+### Keyboard controls (while Perspective is active)
+
+| Key | Action |
+|---|---|
+| `Ctrl+Enter` / keypad `Enter` | Toggle perspective mode |
+| Keypad `7` / `8` | Rotate around X (-1° / +1°) |
+| Keypad `4` / `5` | Rotate around Y (-1° / +1°) |
+| Keypad `1` / `2` | Rotate around Z (-1° / +1°) |
+| `Shift` + keypad rotation key | Rotate by the configured Angle Step |
+| Keypad `9` / `6` / `3` | Reset X / Y / Z angle |
+| `Shift` + keypad `9` / `6` / `3` | Fix movement axis to X / Y / Z |
+| Keypad `0` | Reset rotations (keeps distance/center) |
+| `Shift` + keypad `0` | Full reset to defaults |
+| Keypad `.` | Reset center to screen middle |
+| Keypad `-` | FillScreen |
+| `;` / `'` | Move along fixed axis (small step) |
+| `:` / `"` | Move along fixed axis (large step) |
+| `<` / `>` | Decrease / increase viewer distance (foreshortening) |
+| `\` | Toggle Angle/Pos display |
+| `Ctrl` (hold while moving mouse) | Temporarily constrain movement to the X-Z plane |
+| Click a drawing tool | Exit perspective mode |
 
 ###### Documentation written by Stephane Anquetil

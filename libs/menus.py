@@ -1876,6 +1876,43 @@ class DoPrefsSave(MenuAction):
         config.saveConfig()
         config.doKeyAction()
 
+class DoPrefsAutoGrid(MenuAction):
+    def selected(self, attrs):
+        if not self.gadget.enabled:
+            return
+        self.gadget.checked = not self.gadget.checked
+        config.perspective.auto_grid = self.gadget.checked
+        config.doKeyAction()
+
+class DoPerspectiveDo(MenuAction):
+    def selected(self, attrs):
+        config.perspective.enter()
+        config.recompose()
+        config.doKeyAction()
+
+class DoPerspectiveFillScreen(MenuAction):
+    def selected(self, attrs):
+        config.perspective.fill_screen()
+        config.doKeyAction()
+
+class DoPerspectiveReset(MenuAction):
+    def selected(self, attrs):
+        config.perspective.reset_rotations()
+        config.recompose()
+        config.doKeyAction()
+
+class DoPerspectiveCenter(MenuAction):
+    def selected(self, attrs):
+        config.perspective.begin_set_center()
+        config.recompose()
+        config.doKeyAction()
+
+class DoPerspectiveSettings(MenuAction):
+    def selected(self, attrs):
+        from libs.toolreq import perspective_settings_req
+        perspective_settings_req(config.pixel_req_canvas)
+        config.doKeyAction()
+
 def init_menubar(config_in):
     global config
     config = config_in
@@ -2041,11 +2078,18 @@ def init_menubar(config_in):
                 ["Delete", " ", DoDelLayer],
                 ["Move Up", " ", DoMoveLayer],
             ]],
-            ["!Perspective"],
+            ["Perspective", [
+                ["Do", " ", DoPerspectiveDo],
+                ["FillScreen", " ", DoPerspectiveFillScreen],
+                ["Reset", " ", DoPerspectiveReset],
+                ["Center", " ", DoPerspectiveCenter],
+                ["Settings...", " ", DoPerspectiveSettings],
+            ]],
         ]])
 
     menubar.add_menu(
         ["Prefs", [
+            ["/AutoGrid", " ", DoPrefsAutoGrid],
             ["/AutoTransp", " ", DoPrefsAutoTransp],
             ["/MultiCycle", " ", DoPrefsMultiCycle],
             ["/ExclBrush", " ", DoPrefsExclBrush],

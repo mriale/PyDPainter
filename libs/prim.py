@@ -1204,6 +1204,95 @@ class Brush:
         if self.pen_down and self.animbrush:
             self.next_frame(doAction=False)
 
+    def get_stamp_image(self, color, erase=False, primprops=None):
+        """Return (image, colorkey_index) for the current painting mode.
+
+        Shares Brush.draw's source-image selection for the modes supported by
+        perspective rendering; returns (None, None) for smear/shade/blend etc.
+        """
+        if primprops is None:
+            primprops = config.primprops
+        drawmode = primprops.drawmode.value
+
+        if drawmode in (DrawMode.SMEAR, DrawMode.SHADE, DrawMode.BLEND,
+                        DrawMode.SMOOTH, DrawMode.TINT):
+            return (None, None)
+
+        if self.pen_down == False:
+            if drawmode == DrawMode.CYCLE and config.multicycle and self.type == Brush.CUSTOM:
+                pass
+            elif drawmode not in (DrawMode.MATTE, DrawMode.REPLACE):
+                drawmode = DrawMode.COLOR
+
+        if drawmode in (DrawMode.MATTE, DrawMode.SMEAR, DrawMode.BLEND,
+                        DrawMode.SMOOTH, DrawMode.TINT) and erase:
+            drawmode = DrawMode.COLOR
+
+        image = None
+        if drawmode == DrawMode.MATTE:
+            if self.image == None:
+                self.image = self.render_image()
+            if self.image != None:
+                image = self.image
+                image.set_colorkey(self.bgcolor_orig)
+        elif drawmode == DrawMode.REPLACE:
+            if self.image == None:
+                self.image = self.render_image()
+            if self.image != None:
+                if erase:
+                    image = pygame.Surface(self.image.get_size(), 0, self.image)
+                    image.set_palette(config.pal)
+                    image.fill(color)
+                else:
+                    image = self.image
+                    image.set_colorkey(None)
+        elif drawmode == DrawMode.CYCLE and config.multicycle and self.type == Brush.CUSTOM:
+            if self.image == None:
+                self.image = self.render_image()
+            if self.image != None:
+                crange = config.get_range(color)
+                coffset = 0
+                if crange is None:
+                    self.cycle_pos[:] = 0
+                else:
+                    coffset = color - crange.low
+                    crange_index = config.cranges.index(crange)
+                    self.cycle_pos[crange_index] = coffset
+                    for i in range(len(config.cranges)):
+                        if i != crange_index:
+                            crange = config.cranges[i]
+                            self.cycle_pos[i] = crange.curr_color(crange.low, coffset) - crange.low
+                self.cycle_trans = np.arange(0, 256, dtype=np.uint8)
+                for crange_index in range(len(config.cranges)):
+                    crange = config.cranges[crange_index]
+                    if crange.is_active() and crange.low < crange.high:
+                        arange = crange.get_range()
+                        for ci in arange:
+                            self.cycle_trans[ci] = crange.curr_color(ci, self.cycle_pos[crange_index])
+                image = self.image.copy()
+                surf_array = pygame.surfarray.pixels2d(image)
+                np.copyto(surf_array, self.cycle_trans[surf_array])
+                surf_array = None
+                image.set_colorkey(self.bgcolor_orig)
+        elif drawmode in (DrawMode.COLOR, DrawMode.CYCLE):
+            if self.cache.image[color] == None:
+                self.cache.image[color] = self.render_image(color)
+            image = self.cache.image[color]
+
+        if config.cycling and image is not None:
+            image.set_palette(config.pal)
+        if image is None:
+            return (None, None)
+
+        ckey = None
+        ck = image.get_colorkey()
+        if ck is not None:
+            try:
+                ckey = config.pal.index(tuple(ck[:3]))
+            except ValueError:
+                ckey = None
+        return (image, ckey)
+
     def set_startframe(self, startframe=-1):
         if startframe < 0:
             self.startframe = self.currframei
@@ -2389,6 +2478,10 @@ def hline_PATTERN(surf_array, y, x1, x2, xs1, xs2):
             #true color
             surf_array[x,y] = (config.pal[color][0] << 16) | (config.pal[color][1] << 8) | (config.pal[color][2])
 
+def hline_PERSPECTIVE(surf_array, y, xs1, xs2):
+    if not config.perspective.hline_perspective(surf_array, y, xs1, xs2):
+        hline_PATTERN(surf_array, y, xs1, xs2, xs1, xs2)
+
 def hline_CIRCULAR(surf_array, primprops, color, y, xs1, xs2):
     if primprops.fillmode.predraw or config.get_range(color) == None:
         hline_SOLID(surf_array, color, y, xs1, xs2)
@@ -2458,6 +2551,8 @@ def hline(screen, color_in, y, x1, x2, primprops=None, interrupt=False, erase=Fa
         hline_WRAP(surf_array, y, x1, x2, xs1, xs2)
     elif primprops.fillmode.value == FillMode.PATTERN:
         hline_PATTERN(surf_array, y, x1, x2, xs1, xs2)
+    elif primprops.fillmode.value == FillMode.PERSPECTIVE:
+        hline_PERSPECTIVE(surf_array, y, xs1, xs2)
     elif primprops.fillmode.value == FillMode.CIRCULAR:
         hline_CIRCULAR(surf_array, primprops, color, y, xs1, xs2)
     elif primprops.fillmode.value == FillMode.LINEAR:

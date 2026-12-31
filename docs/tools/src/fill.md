@@ -5,6 +5,7 @@
   - [Brush](#brush)
   - [Wrap](#wrap)
   - [Pattern](#pattern)
+  - [Perspective](#perspective)
   - [AntiAlias \& Smooth](#antialias--smooth)
   - [Gradient](#gradient)
     - [Circular fill](#circular-fill)
@@ -63,6 +64,10 @@ Key: `SHIFT-F2`
 | ***Brush*** *respects the original image of the brush.* ***Warp*** *gives interesting effects on rounded shapes. There are no predefined rules: it's up to you to experiment! You can try yourself loading this example file in:* `iff_pics/fill-wrap-comp-ex.iff` |
 
 Key: `SHIFT-F1`
+
+## Perspective
+
+**Perspective** fills shapes using the current brush tiled on the active perspective plane (as configured in `Effect > Perspective`). It uses the same perspective orientation/center settings as Perspective mode and FillScreen.
 
 ## AntiAlias & Smooth
 
@@ -210,6 +215,7 @@ When you return to the painting screen after choosing a fill type :
 - the current **Gradient** and its orientation,
 - and it's dithering pattern or
 - current brush fill, if **Pattern** or **Wrap** are selected
+- **Perspective** (**PERSP**) if chosen
 - **AntiAlias** or **Smooth** (**AA** or **SM**) type if chosen
 are shown in the Color Fill box in the menu bar:
 

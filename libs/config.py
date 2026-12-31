@@ -147,6 +147,8 @@ def setBIBrush():
         else:
             g.state = 0
         g.need_redraw = True
+    if hasattr(config, 'perspective') and config.perspective.auto_grid:
+        config.perspective.sync_grid_to_brush()
     return
 
 
@@ -925,12 +927,14 @@ class pydpainter:
             self.proj[i].stencil.clear()
             self.proj[i].stencil.free()
 
-        self.perspective = Perspective()
+        # Perspective is created once in __init__ so its state survives
+        # display changes, picture loads and animation frame switches.
 
         # set prefs
         self.menubar.menu_id("prefs").menu_id("coords").menu_id("show").checked = self.coords_on
         self.menubar.menu_id("prefs").menu_id("coords").menu_id("flip").checked = self.coords_flip
         self.menubar.menu_id("prefs").menu_id("coords").menu_id("1based").checked = self.coords_1based
+        self.menubar.menu_id("prefs").menu_id("autogrid").checked = self.perspective.auto_grid
         self.menubar.menu_id("prefs").menu_id("autotransp").checked = self.auto_transp_on
         self.menubar.menu_id("prefs").menu_id("multicycle").checked = self.multicycle
         self.menubar.menu_id("prefs").menu_id("exclbrush").checked = self.exclbrush
@@ -1080,6 +1084,12 @@ class pydpainter:
             f.write("sys_file_dialog=%s\n" % (self.sys_file_dialog))
             f.write("ctrl_pick_override=%s\n" % (self.ctrl_pick_override))
             f.write("toolbars_outside=%s\n" % (self.toolbars_outside))
+            f.write("persp_angle_step=%d\n" % (self.perspective.angle_step))
+            f.write("persp_angle_type=%s\n" % (self.perspective.angle_type))
+            f.write("persp_aa=%d\n" % (self.perspective.aa))
+            f.write("persp_display=%s\n" % (self.perspective.display_mode))
+            f.write("persp_auto_grid=%s\n" % (self.perspective.auto_grid))
+            f.write("persp_dist=%f\n" % (self.perspective.dist))
             for k in self.user_hotkeys.keys():
                 h = self.user_hotkeys[k]
                 f.write("hotkey_%s=%s\n" % (str(h), str(h.attrs["map_to"])))
@@ -1152,6 +1162,19 @@ class pydpainter:
                         self.ctrl_pick_override = True if vars[1] == "True" else False
                     elif vars[0] == "toolbars_outside":
                         self.toolbars_outside = True if vars[1] == "True" else False
+                    elif vars[0] == "persp_angle_step":
+                        self.perspective.angle_step = max(1, min(360, int(vars[1])))
+                    elif vars[0] == "persp_angle_type":
+                        self.perspective.angle_type = vars[1] if vars[1] in ("screen", "brush") else "screen"
+                    elif vars[0] == "persp_aa":
+                        self.perspective.aa = max(0, min(2, int(vars[1])))
+                    elif vars[0] == "persp_display":
+                        self.perspective.display_mode = vars[1] if vars[1] in ("angle", "pos") else "angle"
+                    elif vars[0] == "persp_auto_grid":
+                        self.perspective.auto_grid = True if vars[1] == "True" else False
+                    elif vars[0] == "persp_dist":
+                        self.perspective.dist = max(self.perspective.mindist,
+                                                    min(self.perspective.maxdist, float(vars[1])))
                     elif vars[0][:7] == "hotkey_":
                         map_to = vars[0][7:]
                         map_from = vars[1]
@@ -1409,6 +1432,8 @@ class pydpainter:
         ]
 
         self.wait_for_mouseup = [False, False]
+
+        self.perspective = Perspective()
 
         reinit = self.readConfig()
 
@@ -1821,6 +1846,8 @@ class pydpainter:
         self.menubar.indicators["layers"] = self.layers.draw_indicator
 
         self.redraw_window_title()
+        if self.perspective.active and not self.coords_on:
+            self.menubar.title_right = self.perspective.title_string()
         rect = config.layout.get_rect()
         self.screen_width = rect[2]
         self.screen_height = rect[3]
@@ -1863,6 +1890,8 @@ class pydpainter:
             pygame.draw.rect(screen_rgb, (128,128,128), (0,0,w,self.screen_height))
             config.layers.blit(screen_rgb, (0,0), (self.zoom.xoffset,self.zoom.yoffset, w,self.screen_height))
             self.grid.draw(screen_rgb, (0,0), (self.zoom.xoffset,self.zoom.yoffset, w,self.screen_height))
+            if self.perspective.active:
+                self.perspective.draw_overlay(screen_rgb, (-self.zoom.xoffset, -self.zoom.yoffset))
 
             # Draw right zoomed image
             pygame.draw.rect(screen_rgb, (128,128,128), (w,menu_bar_height,self.screen_width,self.screen_height))
@@ -1870,6 +1899,8 @@ class pydpainter:
             zoom_canvas.fill((128,128,128))
             config.layers.blit(zoom_canvas, (0,0), (zx0,zy0,zoom_width,zoom_height))
             self.grid.draw(zoom_canvas, (0,0), (zx0,zy0,zoom_width,zoom_height))
+            if self.perspective.active:
+                self.perspective.draw_overlay(zoom_canvas, (-zx0, -zy0))
             zoom_canvas_scaled = pygame.transform.scale(zoom_canvas, (zoom_width*self.zoom.factor,zoom_height*self.zoom.factor))
             screen_rgb.blit(zoom_canvas_scaled, (w,menu_bar_height), (0,0,zxsize,zysize))
 
@@ -1883,6 +1914,8 @@ class pydpainter:
             screen_rgb.fill((128,128,128)); # out of page bounds
             config.layers.blit(screen_rgb, (self.screen_offset_x, self.screen_offset_y))
             self.grid.draw(screen_rgb, (self.screen_offset_x, self.screen_offset_y))
+            if self.perspective.active:
+                self.perspective.draw_overlay(screen_rgb, (self.screen_offset_x, self.screen_offset_y))
 
         #blit requestor layer
         if self.pixel_req_rect != None:
@@ -2439,6 +2472,11 @@ class pydpainter:
             if self.tool_selected != "text":
                 config.user_hotkeys.process_remap(e)
 
+            if config.perspective.active and config.perspective.handle_event(e):
+                self.cycle_handled = True
+                self.recompose()
+                continue
+
             if e.type == pygame.MOUSEMOTION and config.xevent.peek((MOUSEMOTION)):
                 #get rid of extra mouse movements
                 continue
@@ -2523,6 +2561,13 @@ class pydpainter:
             if not config.anim.playing:
                 #Get toolbar events if any and set current action to tool selected
                 te_list = self.toolbar.process_event(self.screen, e, self.get_mouse_pointer_pos)
+                if len(te_list) > 0 and config.perspective.active and e.type == MOUSEBUTTONDOWN:
+                    if e.button == 3 and \
+                       any(getattr(te.gadget, 'id', None) == 'grid' for te in te_list):
+                        from libs.toolreq import perspective_settings_req
+                        perspective_settings_req(config.pixel_req_canvas)
+                    else:
+                        config.perspective.exit()
                 if len(te_list) > 0:
                     self.cycle_handled = True
                 curr_action = None
@@ -2652,10 +2697,10 @@ class pydpainter:
                     config.toolbar.click(config.minitoolbar.tool_id("scale"), MOUSEBUTTONDOWN, subtool=True)
                 elif e.mod & KMOD_CTRL and e.key == K_RETURN:
                     config.dropper = False
-                    config.perspective.do_mode()
+                    config.perspective.toggle()
                     gotkey = True
                 elif e.key == K_KP_ENTER:
-                    config.perspective.do_mode()
+                    config.perspective.toggle()
                     gotkey = True
                 elif e.unicode == ".":
                     gotkey = True
@@ -2708,7 +2753,7 @@ class pydpainter:
                 elif e.unicode == ",":
                     gotkey = True
                     config.toolbar.tool_id('swatch').pick_color()
-                elif e.unicode == "\\":
+                elif e.unicode == "\\" and not config.perspective.active:
                     gotkey = True
                     if config.minitoolbar.tool_id("expand").state == 1:
                         config.minitoolbar.tool_id("expand").state = 0
@@ -2751,7 +2796,7 @@ class pydpainter:
                     mouseX, mouseY = self.get_mouse_pixel_pos(e, ignore_grid=True)
                     config.screen_offset_x = (config.screen_width // 2) - mouseX
                     config.screen_offset_y = (config.screen_height // 2) - mouseY
-                elif e.key >= K_F1 and e.key <= K_F8 and e.mod & KMOD_SHIFT:
+                elif e.key >= K_F1 and e.key <= K_F8 and e.mod & KMOD_SHIFT and not config.perspective.active:
                     gotkey = True
                     if e.key == K_F1:
                         config.fillmode.value = FillMode.PATTERN
@@ -2865,6 +2910,7 @@ class pydpainter:
                    len(mte_list) == 0 and len(me_list) == 0 and \
                    len(mta_list) == 0 and len(mtl_list) == 0 and \
                    not config.dropper and \
+                   not config.perspective.active and \
                    not wait_for_mouseup_gui and not hide_draw_tool:
                     if config.coords_on:
                         cx,cy = self.get_mouse_pixel_pos(e)

@@ -142,6 +142,12 @@ _Warning: the `CTRL` shortcuts above are replaced by the color picker when [CTRL
 | `` ` `` (AZERTY: `²`) | [Stencil On/Off](../menus/src/effect.md#onoff) |
 | `CTRL-b` | [Background On/Off](../menus/src/effect.md#onoff-1). With a reference image: drawing at 50% over the reference, reference hidden, back to normal |
 | `CTRL-l` | [Layers Panel](../menus/src/effect.md#panel) |
+| `CTRL-Enter` / keypad `Enter` | Toggle [Perspective](../menus/src/effect.md#perspective) mode |
+| Keypad `7/8/4/5/1/2` | Perspective rotate X/Y/Z (when active; `Shift` = angle step) |
+| Keypad `9/6/3` | Perspective reset X/Y/Z angle (`Shift` = fix axis) |
+| Keypad `0` | Perspective reset rotations (`Shift` = full reset) |
+| Keypad `.` / `-` | Perspective reset center / FillScreen (when active) |
+| `;` `'` `<` `>` `\` | Perspective move/depth/display (when active) |
 
 ## Animation
 

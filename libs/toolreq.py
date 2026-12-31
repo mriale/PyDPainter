@@ -2068,6 +2068,11 @@ class FillGadget(Gadget):
                         ty = iy + ih
                         font.blitstring(screen_dbuff, (tx,ty), str(primprops.fillmode).upper(), (0,0,0), (255,255,255))
                     fillellipse(screen_dbuff, config.color, (cx,cy), cw*7//8, ch*7//8, primprops=primprops, interrupt=True)
+                    if primprops.fillmode.value == FillMode.PERSPECTIVE:
+                        tw = font.xsize * 5
+                        tx = rx + ((rw - tw) // 2)
+                        ty = ry + ((rh - font.ysize) // 2)
+                        font.blitstring(screen_dbuff, (tx,ty), "PERSP", (0,0,0), (255,255,255))
                     control_mode = self.get_control_mode()
                     if control_mode == self.CONTROL_MODE_ANGLE:
                         self.draw_arrow(screen_dbuff, fgcolor, bgcolor)
@@ -2235,14 +2240,19 @@ def draw_fill_indicator(screen):
         image_changed = True
 
     if fillmode_changed or color_changed or image_changed:
-        if config.fillmode.value in [FillMode.ANTIALIAS, FillMode.SMOOTH]:
+        if config.fillmode.value in [FillMode.ANTIALIAS, FillMode.SMOOTH, FillMode.PERSPECTIVE]:
             if config.fillmode.value == FillMode.ANTIALIAS:
                 ind_text = "AA"
+            elif config.fillmode.value == FillMode.PERSPECTIVE:
+                ind_text = "PERSP"
             else:
                 ind_text = str(config.fillmode).upper()
 
             config.font.blitstring(prev_fill_image, (0,0), ind_text, (255,255,255))
-        fillrect(prev_fill_image, config.color, (0,0), (px*16, py*9), interrupt=False)
+        if config.fillmode.value == FillMode.PERSPECTIVE:
+            pygame.draw.rect(prev_fill_image, config.color, (0,0, px*16, py*9))
+        else:
+            fillrect(prev_fill_image, config.color, (0,0), (px*16, py*9), interrupt=False)
 
     if config.fillmode.value != config.fillmode.SOLID:
         prev_fill_image.set_palette(config.pal)
@@ -2279,13 +2289,13 @@ def fill_req(screen):
     py = config.font.ysize // 8
 
     req = str2req("Fill Type", """
-[Solid]  [\x9e]###########[\x9f]
-[Brush]     ###########
-[Wrap]      ###########
-[Pattern]   ###########
-[Antialias] ###########
-[Smooth]    ###########
-            ###########
+[Solid]   [\x9e]###########[\x9f]
+[Brush]      ###########
+[Wrap]       ###########
+[Pattern]    ###########
+[Perspective]###########
+[Antialias]  ###########
+[Smooth]     ###########
 Gradient: [\x88\x89~\x8a\x8b~\x8c\x8d~\x8e\x8f~\x90\x91]
 Dither:--------------00^^
 [Random~Check~2x2~4x4~8x8]
@@ -2445,5 +2455,147 @@ Dither:--------------00^^
     config.pixel_req_rect = None
     config.recompose()
 
+    return accepted
+
+def perspective_settings_req(screen):
+    """Deluxe Paint III Perspective Settings requestor."""
+    config.stop_cycling()
+    p = config.perspective
+    req = str2req("Perspective", """
+            X     Y     Z
+Grid:   ____~ ____~ ____~
+        [From Brush]
+Angle Step: ____~
+Type:     [Screen~Brush]
+AntiAlias:[None~Low~High]
+Display:  [Angle~Pos]
+[Cancel][OK]
+""", "", mouse_pixel_mapper=config.get_mouse_pointer_pos, font=config.font)
+    req.center(screen)
+    req.draggable = True
+    config.pixel_req_rect = req.get_screen_rect()
+
+    gx = req.find_gadget("Grid:", 1)
+    gy = req.find_gadget("Grid:", 3)
+    gz = req.find_gadget("Grid:", 5)
+    def bool_gadget(label):
+        for g in req.gadgets:
+            if g.type == Gadget.TYPE_BOOL and g.label == label:
+                return g
+        return None
+
+    frombrushg = bool_gadget("From Brush")
+    stepg = req.find_gadget("Step:", 1)
+    screeng = bool_gadget("Screen")
+    brushg = bool_gadget("Brush")
+    noneg = bool_gadget("None")
+    lowg = bool_gadget("Low")
+    highg = bool_gadget("High")
+    angleg = bool_gadget("Angle")
+    posg = bool_gadget("Pos")
+
+    for g in (gx, gy, gz):
+        g.spinnerg.minvalue = 1
+        g.spinnerg.maxvalue = 1000
+    stepg.spinnerg.minvalue = 1
+    stepg.spinnerg.maxvalue = 360
+
+    gx.value = str(int(round(p.grid[0])))
+    gy.value = str(int(round(p.grid[1])))
+    gz.value = str(int(round(p.grid[2])))
+    stepg.value = str(p.angle_step)
+
+    backup = (list(p.grid), p.angle_step, p.angle_type, p.aa, p.display_mode)
+    z_manual = False
+
+    def read_values():
+        try:
+            gxv, gyv, gzv = int(gx.value), int(gy.value), int(gz.value)
+            step = int(stepg.value)
+        except ValueError:
+            return None
+        if gxv < 1 or gyv < 1 or gzv < 1 or step < 1 or step > 360:
+            return None
+        return ([float(gxv), float(gyv), float(gzv)], step)
+
+    screeng.state = 1 if p.angle_type == "screen" else 0
+    brushg.state = 0 if p.angle_type == "screen" else 1
+    noneg.state = 1 if p.aa == 0 else 0
+    lowg.state = 1 if p.aa == 1 else 0
+    highg.state = 1 if p.aa == 2 else 0
+    angleg.state = 1 if p.display_mode == "angle" else 0
+    posg.state = 0 if p.display_mode == "angle" else 1
+
+    req.draw(screen)
+    config.recompose()
+
+    running = 1
+    accepted = False
+    while running:
+        event = config.xevent.wait()
+        gevents = req.process_event(screen, event)
+
+        if event.type == KEYDOWN and event.key == K_ESCAPE:
+            running = 0
+
+        for ge in gevents:
+            if ge.gadget == gz and ge.type in (GadgetEvent.TYPE_KEY, GadgetEvent.TYPE_GADGETUP, GadgetEvent.TYPE_GADGETDOWN):
+                z_manual = True
+            if ge.gadget.type not in (Gadget.TYPE_BOOL, Gadget.TYPE_TOGGLE):
+                # sync Z with Y when Y is edited, unless Z was manually changed
+                if ge.gadget == gy and not z_manual:
+                    gz.value = gy.value
+                    gz.need_redraw = True
+                continue
+            g = ge.gadget
+            if g == frombrushg:
+                bw, bh = config.brush.image.get_size() if config.brush.image is not None else (40, 40)
+                gx.value, gy.value, gz.value = str(bw), str(bh), str(bh)
+                gx.need_redraw = gy.need_redraw = gz.need_redraw = True
+                z_manual = False
+            elif g == gy and not z_manual:
+                gz.value = gy.value
+                gz.need_redraw = True
+            elif g in [screeng, brushg]:
+                p.angle_type = "brush" if g == brushg else "screen"
+            elif g in [noneg, lowg, highg]:
+                p.aa = 2 if g == highg else (1 if g == lowg else 0)
+            elif g in [angleg, posg]:
+                p.display_mode = "pos" if g == posg else "angle"
+            elif g.label == "OK" and not req.has_error():
+                vals = read_values()
+                if vals is not None:
+                    p.grid, p.angle_step = vals
+                    accepted = True
+                    running = 0
+            elif g.label == "Cancel":
+                running = 0
+
+        if not config.xevent.peek((KEYDOWN, KEYUP, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, VIDEORESIZE)):
+            # update radio buttons
+            if p.angle_type == "brush":
+                brushg.state = 1
+            else:
+                screeng.state = 1
+
+            if p.aa == 0:
+                noneg.state = 1
+            elif p.aa == 1:
+                lowg.state = 1
+            elif p.aa == 2:
+                highg.state = 1
+        
+            if p.display_mode == "angle":
+                angleg.state = 1
+            else:
+                posg.state = 1
+
+            req.draw(screen)
+            config.recompose()
+
+    if not accepted:
+        p.grid, p.angle_step, p.angle_type, p.aa, p.display_mode = backup
+    config.pixel_req_rect = None
+    config.recompose()
     return accepted
 
