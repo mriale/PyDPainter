@@ -2698,10 +2698,8 @@ class pydpainter:
                 elif e.mod & KMOD_CTRL and e.key == K_RETURN:
                     config.dropper = False
                     config.perspective.toggle()
-                    gotkey = True
                 elif e.key == K_KP_ENTER:
                     config.perspective.toggle()
-                    gotkey = True
                 elif e.unicode == ".":
                     gotkey = True
                 elif e.unicode == "+" or e.unicode == "=":
