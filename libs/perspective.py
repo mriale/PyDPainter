@@ -693,6 +693,7 @@ class Perspective:
                                   coords, erase=erase)
                 if config.brush.animbrush:
                     config.brush.next_frame(doAction=False)
+                libs.tools.cycle()
                 return True
             return False
 
