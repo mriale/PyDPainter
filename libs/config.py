@@ -1087,6 +1087,8 @@ class pydpainter:
             f.write("persp_angle_step=%d\n" % (self.perspective.angle_step))
             f.write("persp_angle_type=%s\n" % (self.perspective.angle_type))
             f.write("persp_aa=%d\n" % (self.perspective.aa))
+            f.write("persp_depth=%d\n" % (self.perspective.depth))
+            f.write("persp_light=%d\n" % (self.perspective.light))
             f.write("persp_display=%s\n" % (self.perspective.display_mode))
             f.write("persp_auto_grid=%s\n" % (self.perspective.auto_grid))
             f.write("persp_dist=%f\n" % (self.perspective.dist))
@@ -1168,6 +1170,10 @@ class pydpainter:
                         self.perspective.angle_type = vars[1] if vars[1] in ("screen", "brush") else "screen"
                     elif vars[0] == "persp_aa":
                         self.perspective.aa = max(0, min(2, int(vars[1])))
+                    elif vars[0] == "persp_depth":
+                        self.perspective.depth = max(0, min(999, int(vars[1])))
+                    elif vars[0] == "persp_light":
+                        self.perspective.light = max(0, min(2, int(vars[1])))
                     elif vars[0] == "persp_display":
                         self.perspective.display_mode = vars[1] if vars[1] in ("angle", "pos") else "angle"
                     elif vars[0] == "persp_auto_grid":

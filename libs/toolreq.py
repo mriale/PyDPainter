@@ -2468,6 +2468,8 @@ Grid:   ____~ ____~ ____~
 Angle Step: ____~
 Type:     [Screen~Brush]
 AntiAlias:[None~Low~High]
+Depth:    ____~
+Lighting: [None~Low~High]
 Display:  [Angle~Pos]
 [Cancel][OK]
 """, "", mouse_pixel_mapper=config.get_mouse_pointer_pos, font=config.font)
@@ -2484,13 +2486,20 @@ Display:  [Angle~Pos]
                 return g
         return None
 
+    def bool_gadgets(label):
+        return [g for g in req.gadgets if g.type == Gadget.TYPE_BOOL and g.label == label]
+
     frombrushg = bool_gadget("From Brush")
     stepg = req.find_gadget("Step:", 1)
+    depthg = req.find_gadget("Depth:", 1)
     screeng = bool_gadget("Screen")
     brushg = bool_gadget("Brush")
-    noneg = bool_gadget("None")
-    lowg = bool_gadget("Low")
-    highg = bool_gadget("High")
+    none_all = bool_gadgets("None")
+    low_all = bool_gadgets("Low")
+    high_all = bool_gadgets("High")
+    noneg, light_noneg = none_all[0], none_all[1]
+    lowg, light_lowg = low_all[0], low_all[1]
+    highg, light_highg = high_all[0], high_all[1]
     angleg = bool_gadget("Angle")
     posg = bool_gadget("Pos")
 
@@ -2499,30 +2508,37 @@ Display:  [Angle~Pos]
         g.spinnerg.maxvalue = 1000
     stepg.spinnerg.minvalue = 1
     stepg.spinnerg.maxvalue = 360
+    depthg.spinnerg.minvalue = 0
+    depthg.spinnerg.maxvalue = 999
 
     gx.value = str(int(round(p.grid[0])))
     gy.value = str(int(round(p.grid[1])))
     gz.value = str(int(round(p.grid[2])))
     stepg.value = str(p.angle_step)
+    depthg.value = str(int(p.depth))
 
-    backup = (list(p.grid), p.angle_step, p.angle_type, p.aa, p.display_mode)
+    backup = (list(p.grid), p.angle_step, p.angle_type, p.aa, p.display_mode, int(p.depth), int(p.light))
     z_manual = False
 
     def read_values():
         try:
             gxv, gyv, gzv = int(gx.value), int(gy.value), int(gz.value)
             step = int(stepg.value)
+            depth = int(depthg.value)
         except ValueError:
             return None
-        if gxv < 1 or gyv < 1 or gzv < 1 or step < 1 or step > 360:
+        if gxv < 1 or gyv < 1 or gzv < 1 or step < 1 or step > 360 or depth < 0 or depth > 999:
             return None
-        return ([float(gxv), float(gyv), float(gzv)], step)
+        return ([float(gxv), float(gyv), float(gzv)], step, depth)
 
     screeng.state = 1 if p.angle_type == "screen" else 0
     brushg.state = 0 if p.angle_type == "screen" else 1
     noneg.state = 1 if p.aa == 0 else 0
     lowg.state = 1 if p.aa == 1 else 0
     highg.state = 1 if p.aa == 2 else 0
+    light_noneg.state = 1 if p.light == 0 else 0
+    light_lowg.state = 1 if p.light == 1 else 0
+    light_highg.state = 1 if p.light == 2 else 0
     angleg.state = 1 if p.display_mode == "angle" else 0
     posg.state = 0 if p.display_mode == "angle" else 1
 
@@ -2560,12 +2576,14 @@ Display:  [Angle~Pos]
                 p.angle_type = "brush" if g == brushg else "screen"
             elif g in [noneg, lowg, highg]:
                 p.aa = 2 if g == highg else (1 if g == lowg else 0)
+            elif g in [light_noneg, light_lowg, light_highg]:
+                p.light = 2 if g == light_highg else (1 if g == light_lowg else 0)
             elif g in [angleg, posg]:
                 p.display_mode = "pos" if g == posg else "angle"
             elif g.label == "OK" and not req.has_error():
                 vals = read_values()
                 if vals is not None:
-                    p.grid, p.angle_step = vals
+                    p.grid, p.angle_step, p.depth = vals
                     accepted = True
                     running = 0
             elif g.label == "Cancel":
@@ -2584,6 +2602,13 @@ Display:  [Angle~Pos]
                 lowg.state = 1
             elif p.aa == 2:
                 highg.state = 1
+
+            if p.light == 0:
+                light_noneg.state = 1
+            elif p.light == 1:
+                light_lowg.state = 1
+            elif p.light == 2:
+                light_highg.state = 1
         
             if p.display_mode == "angle":
                 angleg.state = 1
@@ -2594,7 +2619,7 @@ Display:  [Angle~Pos]
             config.recompose()
 
     if not accepted:
-        p.grid, p.angle_step, p.angle_type, p.aa, p.display_mode = backup
+        p.grid, p.angle_step, p.angle_type, p.aa, p.display_mode, p.depth, p.light = backup
     config.pixel_req_rect = None
     config.recompose()
     return accepted

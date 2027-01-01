@@ -147,7 +147,8 @@ _Warning: the `CTRL` shortcuts above are replaced by the color picker when [CTRL
 | Keypad `9/6/3` | Perspective reset X/Y/Z angle (`Shift` = fix axis) |
 | Keypad `0` | Perspective reset rotations (`Shift` = full reset) |
 | Keypad `.` / `-` | Perspective reset center / FillScreen (when active) |
-| `;` `'` `<` `>` `\` | Perspective move/depth/display (when active) |
+| `;` `'` `<` `>` `\` | Perspective move/display (when active) |
+| `KP+` / `Shift-KP+` | Perspective depth increase / decrease (when active) |
 
 ## Animation
 
