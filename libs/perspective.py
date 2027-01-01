@@ -405,14 +405,26 @@ class Perspective:
             lut = self._pal_lut()
             surf_array[xi, yi] = lut[ci]
 
-    def _blend_aa_samples(self, surf_array, Hinv, X, Y, brush_array, bw, bh, ckey_idx):
+    def _blend_aa_samples(self, surf_array, Hinv, X, Y, brush_array, bw, bh, ckey_idx, wrap=None):
         """Supersampled inverse mapping for Low (2x2) and High (4x4) anti-alias."""
         n = 2 if self.aa == 1 else 4
         nn = n * n
         pal = np.array(config.pal, dtype=np.float32)
         shape = X.shape
+        xi = X.astype(int)
+        yi = Y.astype(int)
+
+        # Destination palette indices (used for uncovered subpixels so silhouette
+        # edges blend against the background instead of collapsing to brush color).
+        if surf_array.dtype == np.uint8:
+            dest_idx = surf_array[xi, yi].astype(np.int32)
+        else:
+            lut = self._pal_lut()
+            inv_lut = {int(v): i for i, v in enumerate(lut)}
+            dest_idx = np.vectorize(lambda v: inv_lut.get(int(v), 0))(surf_array[xi, yi]).astype(np.int32)
+
         sum_rgb = np.zeros(shape + (3,), dtype=np.float32)
-        counts = np.zeros(shape, dtype=np.int32)
+        hit_counts = np.zeros(shape, dtype=np.int32)
         first = np.full(shape, -1, dtype=np.int32)
         differing = np.zeros(shape, dtype=bool)
         samples = np.full((nn,) + shape, -1, dtype=np.int32)
@@ -422,8 +434,11 @@ class Perspective:
             for j in range(n):
                 ox = X + (i + 0.5) / n
                 oy = Y + (j + 0.5) / n
-                bx, by, inside = self._sample_grid(Hinv, ox, oy)
-                good = inside & (bx >= 0) & (bx < bw) & (by >= 0) & (by < bh)
+                bx, by, inside = self._sample_grid(Hinv, ox, oy, wrap=wrap)
+                if wrap is None:
+                    good = inside & (bx >= 0) & (bx < bw) & (by >= 0) & (by < bh)
+                else:
+                    good = inside
                 ci = np.full(shape, -1, dtype=np.int32)
                 ci[good] = brush_array[bx[good].astype(int), by[good].astype(int)].astype(np.int32)
                 if ckey_idx is not None:
@@ -431,23 +446,24 @@ class Perspective:
                 samples[k] = ci
                 k += 1
                 hit = ci >= 0
-                counts += hit
-                sum_rgb[hit] += pal[ci[hit]]
+                hit_counts += hit
+                # Blend brush hits against destination for uncovered/transparent samples.
+                sample_ci = np.where(hit, ci, dest_idx)
+                sum_rgb += pal[sample_ci]
                 newfirst = hit & (first < 0)
                 first[newfirst] = ci[newfirst]
                 differing |= hit & (first >= 0) & (ci != first)
 
-        edge = (counts > 0) & ((counts < nn) | differing)
+        edge = (hit_counts > 0) & ((hit_counts < nn) | differing)
         if np.any(edge):
-            avg = sum_rgb[edge] / counts[edge, None]
-            esamples = samples[:, edge]  # (nn, num_edge_pixels)
-            dists = np.sum((avg[:, None, :] - pal[esamples].transpose(1, 0, 2)) ** 2, axis=2)
-            dists[esamples.T < 0] = np.inf
-            chosen = esamples[np.argmin(dists, axis=1), np.arange(esamples.shape[1])]
+            avg = sum_rgb[edge] / float(nn)
+            # Pick nearest palette color to the blended average (whole palette).
+            dists = np.sum((avg[:, None, :] - pal[None, :, :]) ** 2, axis=2)
+            chosen = np.argmin(dists, axis=1).astype(np.int32)
             if surf_array.dtype == np.uint8:
-                surf_array[X[edge].astype(int), Y[edge].astype(int)] = chosen.astype(np.uint8)
+                surf_array[xi[edge], yi[edge]] = chosen.astype(np.uint8)
             else:
-                surf_array[X[edge].astype(int), Y[edge].astype(int)] = self._pal_lut()[chosen]
+                surf_array[xi[edge], yi[edge]] = self._pal_lut()[chosen]
         self._write_samples(surf_array, X, Y, first, (first >= 0) & ~edge, ckey_idx)
 
     # ------------------------------------------------------------------
@@ -509,6 +525,15 @@ class Perspective:
             good = good & (idx != ckey_idx)
         return xs.astype(int), idx, good
 
+    def _render_scanline_aa(self, surf_array, Hinv, y, x1, x2, brush_array, bw, bh, ckey_idx, wrap=False):
+        xs = np.arange(x1, x2 + 1, dtype=np.float64) + 0.5
+        ys = np.full(xs.shape, float(y) + 0.5)
+        X = xs.reshape((1, -1))
+        Y = ys.reshape((1, -1))
+        self._blend_aa_samples(
+            surf_array, Hinv, X, Y, brush_array, bw, bh, ckey_idx,
+            wrap=(bw, bh) if wrap else None)
+
     def fill_plane(self, screen, color=None, interruptible=True):
         """Perspective FillScreen: tile the brush across the plane to the horizon."""
         if self.Hinv is None or abs(self.N[2]) < 1e-6 or config.brush.image is None:
@@ -529,14 +554,18 @@ class Perspective:
         sw, sh = screen.get_size()
         try:
             for y in range(sh):
-                xs, idx, good = self._sample_scanline(
-                    self.Hinv, y, 0, sw - 1, brush_array, bw, bh, ckey_idx, wrap=True)
-                good &= xs < sw
-                if np.any(good):
-                    if lut is None:
-                        surf_array[xs[good], y] = idx[good].astype(np.uint8)
-                    else:
-                        surf_array[xs[good], y] = lut[idx[good]]
+                if self.aa:
+                    self._render_scanline_aa(
+                        surf_array, self.Hinv, y, 0, sw - 1, brush_array, bw, bh, ckey_idx, wrap=True)
+                else:
+                    xs, idx, good = self._sample_scanline(
+                        self.Hinv, y, 0, sw - 1, brush_array, bw, bh, ckey_idx, wrap=True)
+                    good &= xs < sw
+                    if np.any(good):
+                        if lut is None:
+                            surf_array[xs[good], y] = idx[good].astype(np.uint8)
+                        else:
+                            surf_array[xs[good], y] = lut[idx[good]]
                 if interruptible and config.has_event():
                     config.drawing_interrupted = True
                     break
@@ -555,6 +584,10 @@ class Perspective:
             return False
         brush_array = pygame.surfarray.pixels2d(image)
         bw, bh = image.get_size()
+        if self.aa:
+            self._render_scanline_aa(
+                surf_array, self.Hinv, y, xs1, xs2, brush_array, bw, bh, ckey_idx, wrap=True)
+            return True
         xs, idx, good = self._sample_scanline(
             self.Hinv, y, xs1, xs2, brush_array, bw, bh, ckey_idx, wrap=True)
         if np.any(good):
