@@ -27,10 +27,10 @@ enhance it with some features to help it better coexist in the modern world.
 - Open Source GPLv3
 - Easy-to-use user interface with tooltips
 - Deluxe Paint III compatible
-- File formats: IFF, ANIM, GIF, BMP, PNG, ORA and more
-- Up to 8 Color Cycling, now with Animated GIF export
+- File formats: IFF, ANIM, GIF, BMP, PNG, ORA, and more
+- Up to 6 Color Cycling ranges, now with Animated GIF export
 - Animation
-- Color gradient fills, 5 gradient type, 8 ditherings
+- Color gradient fills, 5 gradient types, 8 dithering types
 - Complete set of paint tools
 - All Brush effects and drawing, fill including Brush, Wrap and Pattern.
 - All DPaint Painting modes: cycling, smear, blend, smooth, and more
