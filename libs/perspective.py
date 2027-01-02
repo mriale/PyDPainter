@@ -1229,7 +1229,8 @@ class Perspective:
         ox, oy = offset
         Ax, Ay = self._aspect()
         gx, gy, gz = self.grid
-        u0, v0, w0 = gx / (2.0 * Ax), gy / (2.0 * Ay), gz / Ay
+        u0, v0 = gx / (2.0 * Ax), gy / (2.0 * Ay)
+        depth_w = float(self._clamp_depth(self.depth)) / Ay
 
         line_color = (255, 255, 255)
         center_color = (255, 255, 0)
@@ -1251,12 +1252,12 @@ class Perspective:
         for v in (-v0, 0.0, v0):
             draw_world_line(self._brush_world(-u0, v), self._brush_world(u0, v), line_color)
 
-        # Z-depth edges of the 3D grid box
-        if w0 > 0:
+        # Z-depth edges of the 3D grid box (matches perspective depth setting)
+        if depth_w > 0:
             for u in (-u0, u0):
                 for v in (-v0, v0):
                     draw_world_line(self._brush_world(u, v, 0.0),
-                                    self._brush_world(u, v, w0), (140, 140, 200))
+                                    self._brush_world(u, v, depth_w), (140, 140, 200))
 
         # Brush axis indicators with X / Y / Z labels
         tip = draw_world_line(self.P0, self._brush_world(u0 * 1.25, 0.0), axis_colors['x'])
@@ -1267,7 +1268,8 @@ class Perspective:
         if tip is not None and hasattr(config, 'font') and config.font is not None:
             config.font.blitstring(surface, (int(tip[0] + ox) + 2, int(tip[1] + oy) - 4),
                                    'Y', axis_colors['y'], (0, 0, 0))
-        tip = draw_world_line(self.P0, self._brush_world(0.0, 0.0, w0), axis_colors['z'])
+        z_axis_w = depth_w if depth_w > 0 else (gz / Ay)
+        tip = draw_world_line(self.P0, self._brush_world(0.0, 0.0, z_axis_w), axis_colors['z'])
         if tip is not None and hasattr(config, 'font') and config.font is not None:
             config.font.blitstring(surface, (int(tip[0] + ox) + 2, int(tip[1] + oy) - 4),
                                    'Z', axis_colors['z'], (0, 0, 0))
