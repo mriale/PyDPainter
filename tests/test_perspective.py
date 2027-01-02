@@ -683,6 +683,36 @@ class PerspectiveDepthLightTest(unittest.TestCase):
         back_lut = self.p._shade_lut(self.p._face_factor(self.p.N))
         self.assertEqual(int(out[32, 24]), int(back_lut[100]))
 
+    def test_gradient_extrusion_has_no_missing_side_polygons(self):
+        # A gradient with a different colour on every pixel along an exposed
+        # edge used to skip every other side quad, leaving background gaps.
+        grad = np.zeros((20, 12), dtype=np.uint8)
+        for i in range(2, 18):
+            grad[i, 2:10] = 20 + i
+        solid = np.where(grad > 0, 100, 0).astype(np.uint8)
+
+        self.p.depth = 10
+        self.p.light = 0
+        self.p.aa = 0
+
+        self.cfg.set_brush_image(solid)
+        self.cfg.brush.image.set_colorkey((0, 0, 0))
+        solid_out = self.render(self.new_surface(), angle_x=270)
+
+        self.cfg.set_brush_image(grad)
+        self.cfg.brush.image.set_colorkey((0, 0, 0))
+        out = self.render(self.new_surface(), angle_x=270)
+
+        # Every pixel inside the prism silhouette must be covered.
+        self.assertEqual(int(np.count_nonzero((solid_out > 0) & (out == 0))), 0)
+        # Every gradient colour must have its own extruded side polygon.
+        self.assertEqual(set(int(v) for v in np.unique(out)) - {0},
+                         set(range(22, 38)))
+        quads = self.p._extrusion_quads(
+            pygame.surfarray.pixels2d(self.cfg.brush.image), 0)
+        coverage = sum(max(abs(q[2] - q[0]), abs(q[3] - q[1])) for q in quads)
+        self.assertEqual(coverage, 2 * (16 + 8))
+
 
 class PerspectiveIntegrationTest(unittest.TestCase):
     def setUp(self):

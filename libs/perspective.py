@@ -661,7 +661,10 @@ class Perspective:
                         elif start is not None and (not active or col != ci):
                             u = i + side
                             quads.append((u, start, u, j, ci, normal))
-                            start = None
+                            # Start the new colour run at this index instead of
+                            # dropping the segment up to the next iteration.
+                            start = j if active else None
+                            ci = col
             else:
                 v_off = side - 2
                 for j in range(bh):
@@ -676,7 +679,8 @@ class Perspective:
                         elif start is not None and (not active or col != ci):
                             v = j + v_off
                             quads.append((start, v, i, v, ci, normal))
-                            start = None
+                            start = i if active else None
+                            ci = col
         return quads
 
     def _raster_triangle_z(self, zbuf, cbuf, GX, GY, n, x0, y0,
