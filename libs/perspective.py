@@ -1122,31 +1122,63 @@ class Perspective:
             array2d_copy = True
         lut = self._pal_lut() if surf_array.dtype != np.uint8 else None
         sw, sh = screen.get_size()
+        progress_req = None
+        progress_update = None
+        progress_close = None
+        if interruptible:
+            from libs.menureq import open_progress_req, update_progress_req, close_progress_req
+            progress_req = open_progress_req(config.pixel_req_canvas, "Perspective Fill")
+            progress_update = update_progress_req
+            progress_close = close_progress_req
         try:
             if depth > 0:
-                return self._render_tiled_prism(
-                    surf_array, brush_array, bw, bh, ckey_idx, depth,
-                    (0, sw - 1, 0, sh - 1))
-            for y in range(sh):
-                for Hinv, mask, shade_lut in self._fill_passes(self._clamp_light(self.light)):
-                    if Hinv is None:
-                        continue
-                    if self.aa:
-                        self._render_scanline_aa(
-                            surf_array, Hinv, y, 0, sw - 1, brush_array, bw, bh, ckey_idx, wrap=True, mask=mask, shade_lut=shade_lut)
-                    else:
-                        xs, idx, good = self._sample_scanline(
-                            Hinv, y, 0, sw - 1, brush_array, bw, bh, ckey_idx, wrap=True, mask=mask, shade_lut=shade_lut)
-                        good &= xs < sw
-                        if np.any(good):
-                            if lut is None:
-                                surf_array[xs[good], y] = idx[good].astype(np.uint8)
-                            else:
-                                surf_array[xs[good], y] = lut[idx[good]]
-                if interruptible and config.has_event():
-                    config.drawing_interrupted = True
-                    break
+                band = 8
+                for y in range(0, sh, band):
+                    y2 = min(y + band - 1, sh - 1)
+                    self._render_tiled_prism(
+                        surf_array, brush_array, bw, bh, ckey_idx, depth,
+                        (0, sw - 1, y, y2))
+                    if progress_req is not None:
+                        if array2d_copy:
+                            pygame.surfarray.blit_array(screen, surf_array)
+                        progress_update(progress_req, config.pixel_req_canvas, (y2 + 1) / sh)
+                        if config.xevent.is_key_down([K_ESCAPE]) or config.drawing_interrupted:
+                            config.drawing_interrupted = True
+                            break
+                    elif interruptible and config.has_event():
+                        config.drawing_interrupted = True
+                        break
+            else:
+                for y in range(sh):
+                    for Hinv, mask, shade_lut in self._fill_passes(self._clamp_light(self.light)):
+                        if Hinv is None:
+                            continue
+                        if self.aa:
+                            self._render_scanline_aa(
+                                surf_array, Hinv, y, 0, sw - 1, brush_array, bw, bh, ckey_idx, wrap=True, mask=mask, shade_lut=shade_lut)
+                        else:
+                            xs, idx, good = self._sample_scanline(
+                                Hinv, y, 0, sw - 1, brush_array, bw, bh, ckey_idx, wrap=True, mask=mask, shade_lut=shade_lut)
+                            good &= xs < sw
+                            if np.any(good):
+                                if lut is None:
+                                    surf_array[xs[good], y] = idx[good].astype(np.uint8)
+                                else:
+                                    surf_array[xs[good], y] = lut[idx[good]]
+                    if interruptible:
+                        if progress_req is not None and (y % 8 == 0 or y == sh - 1):
+                            if array2d_copy:
+                                pygame.surfarray.blit_array(screen, surf_array)
+                            progress_update(progress_req, config.pixel_req_canvas, (y + 1) / sh)
+                            if config.xevent.is_key_down([K_ESCAPE]) or config.drawing_interrupted:
+                                config.drawing_interrupted = True
+                                break
+                        elif progress_req is None and config.has_event():
+                            config.drawing_interrupted = True
+                            break
         finally:
+            if progress_req is not None and progress_close is not None:
+                progress_close(progress_req)
             if array2d_copy:
                 pygame.surfarray.blit_array(screen, surf_array)
             surf_array = None
